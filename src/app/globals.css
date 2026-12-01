@@ -3,30 +3,45 @@
 @tailwind utilities;
 
 :root {
-  --background: #000000;
+  --background: #050505;
   --foreground: #ffffff;
-  --accent: #22c55e;
 }
 
 @layer base {
   body {
-    color: var(--foreground);
-    background: var(--background);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* R-39: Interactive elements cursor pointer */
+  button, 
+  [role="button"],
+  a {
+    @apply cursor-pointer;
+  }
+
+  /* R-32: Visible focus states */
+  :focus-visible {
+    @apply outline-none ring-2 ring-emerald-500 ring-offset-2 ring-offset-black;
   }
 }
 
-/* Custom UIUX Enhancements */
-.glass-panel {
-  @apply bg-[#0f0f0f] border border-[#1a1a1a] backdrop-blur-sm;
-}
+@layer components {
+  .glass-card {
+    @apply bg-white/[0.02] border border-white/[0.05] backdrop-blur-md rounded-2xl;
+  }
+  
+  .nav-item {
+    @apply flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200;
+  }
 
-.glow-accent {
-  box-shadow: 0 0 20px rgba(34, 197, 94, 0.1);
-}
+  .nav-item-active {
+    @apply bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-glow;
+  }
 
-.nav-item-active {
-  @apply bg-emerald-500/10 text-emerald-500 border-l-2 border-emerald-500 rounded-none;
+  .nav-item-inactive {
+    @apply text-gray-500 hover:text-gray-200 hover:bg-white/[0.03];
+  }
 }
 
 /* Scrollbar Style */
