@@ -1,8 +1,8 @@
 
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import { DraftActionSchema } from '../validation/schemas';
 
-const genAI = new GoogleGenAI(process.env.GEMINI_API_KEY || '');
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
 const SYSTEM_PROMPT = `
 You are an AI ERP Assistant for KasirGue. Your task is to extract data from user input (text, image, or audio) 
