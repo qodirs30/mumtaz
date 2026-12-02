@@ -6,13 +6,19 @@ import { JournalLine } from '../../types/erp';
  * Menggunakan perbandingan presisi untuk menghindari error floating point.
  */
 export const validateJournal = (lines: Partial<JournalLine>[]): boolean => {
-  if (lines.length === 0) return false;
-  
-  const totalDebit = lines.reduce((sum, line) => sum + (line.debit || 0), 0);
-  const totalCredit = lines.reduce((sum, line) => sum + (line.credit || 0), 0);
-  
-  // Menggunakan selisih sangat kecil untuk toleransi presisi numeric
-  return Math.abs(totalDebit - totalCredit) < 0.000001;
+  if (!Array.isArray(lines) || lines.length < 2) return false;
+  let totalDebit = 0;
+  let totalCredit = 0;
+  for (const line of lines) {
+    if (!line) return false;
+    const { debit = 0, credit = 0 } = line;
+    if (!Number.isSafeInteger(debit) || !Number.isSafeInteger(credit)) return false;
+    if (debit < 0 || credit < 0 || (debit === 0) === (credit === 0)) return false;
+    totalDebit += debit;
+    totalCredit += credit;
+    if (!Number.isSafeInteger(totalDebit) || !Number.isSafeInteger(totalCredit)) return false;
+  }
+  return totalDebit === totalCredit;
 };
 
 /**
