@@ -84,7 +84,7 @@ export async function saveItem(id: string, item: Item | null, form: FormData) {
   const fields: Record<string, string> = {};
   for (const key of keys) fields[key] = String(form.get(key) ?? '').trim();
   fields.track_stock = form.get('track_stock') === 'on' ? 'true' : 'false';
-  if (item) fields.show_in_pos = String(item.show_in_pos);
+  if (item) fields.show_in_pos = String(item.show_in_pos !== false);
 
   const file = form.get('file');
   let uploaded: string | undefined;
