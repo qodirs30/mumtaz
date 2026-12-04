@@ -79,12 +79,16 @@ export default function DashboardPage({ params }: { params: { workspaceSlug: str
         </section>
       </div>
 
-      <section className="mumtaz-card p-6">
-        <h2 className="text-base font-bold text-slate-900">Ringkasan keuangan</h2>
-        <p className="mt-1.5 text-sm text-slate-700">
-          Laporan omzet, HPP, dan saldo belum ditampilkan di sini. Datanya sudah masuk ke jurnal
-          setiap kali pembayaran kasir berhasil, tetapi halaman laporan belum dibuat.
-        </p>
+      <section className="mumtaz-card flex flex-wrap items-center justify-between gap-3 p-6">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Ringkasan keuangan</h2>
+          <p className="mt-1.5 text-sm text-slate-700">
+            Omzet, HPP, dan laba kotor dihitung dari jurnal kasir per rentang tanggal.
+          </p>
+        </div>
+        <Link href={`${base}/laporan`} className="mumtaz-btn-primary">
+          Buka laporan penjualan
+        </Link>
       </section>
     </div>
   );

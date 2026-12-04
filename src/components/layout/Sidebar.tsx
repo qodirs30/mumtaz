@@ -1,12 +1,13 @@
  'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Receipt, Boxes, Truck, MessagesSquare, UserRound, LogOut } from 'lucide-react';
+import { LayoutDashboard, Receipt, Boxes, Truck, MessagesSquare, UserRound, LogOut, BarChart3 } from 'lucide-react';
 import { useWorkspaceAuth, formatRoleLabel } from '@/components/auth/AuthGate';
 
 const items = [
   ['Dashboard', 'dashboard', LayoutDashboard],
   ['Kasir', 'kasir', Receipt],
+  ['Laporan', 'laporan', BarChart3],
   ['Katalog', 'inventori/katalog', Boxes],
   ['Pemasok', 'pemasok', Truck],
   ['Tim AI', '', MessagesSquare],
