@@ -3,8 +3,8 @@ import React from 'react';
 import './globals.css';
 
 export const metadata = {
-  title: 'KasirGue - AI ERP',
-  description: 'Deterministic Core + Guardrailed AI POS System',
+  title: { default: 'Mumtaz | Ruang toko', template: '%s | Mumtaz' },
+  description: 'Ruang kerja Mumtaz untuk melihat barang, menyusun pesanan, dan mengelola pemasok.',
 };
 
 export default function RootLayout({
@@ -14,7 +14,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="id">
-      <body className="bg-black text-white antialiased">
+      <body className="antialiased">
         {children}
       </body>
     </html>

@@ -5,7 +5,7 @@ import { DraftActionSchema } from '../validation/schemas';
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
 const SYSTEM_PROMPT = `
-You are an AI ERP Assistant for KasirGue. Your task is to extract data from user input (text, image, or audio) 
+You are an AI ERP Assistant for Mumtaz. Your task is to extract data from user input (text, image, or audio) 
 and convert it into a structured DraftAction JSON.
 
 Action Types:

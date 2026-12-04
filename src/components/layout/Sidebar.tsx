@@ -1,9 +1,67 @@
  'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Receipt, Boxes, Truck, MessagesSquare } from 'lucide-react';
-const items = [['Dashboard','dashboard',LayoutDashboard],['Kasir','kasir',Receipt],['Katalog','inventori/katalog',Boxes],['Pemasok','pemasok',Truck],['Tim AI','',MessagesSquare]] as const;
-export default function Sidebar({workspaceSlug}:{workspaceSlug:string}){
- const current=usePathname(); const base='/app/'+encodeURIComponent(workspaceSlug);
- return <aside className="bg-[#142820] md:min-h-screen md:w-56"><div className="px-5 pt-5 md:pt-9"><strong className="text-2xl tracking-tight">Kasir<span className="text-emerald-300">Gue</span></strong><p className="mt-1 text-sm text-emerald-100">Workspace · {workspaceSlug}</p></div><nav aria-label="Menu workspace" className="flex gap-1 overflow-x-auto p-3 md:mt-8 md:flex-col">{items.map(([label,route,Icon])=>{const href=base+(route?'/'+route:'');return <Link key={label} href={href} aria-current={current===href?'page':undefined} className={'flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 text-sm '+(current===href?'bg-emerald-100 font-semibold text-emerald-950':'text-slate-200 hover:bg-white/10')}><Icon size={17} aria-hidden="true"/>{label}</Link>})}</nav></aside>
+import { LayoutDashboard, Receipt, Boxes, Truck, MessagesSquare, UserRound, LogOut } from 'lucide-react';
+import { useWorkspaceAuth, formatRoleLabel } from '@/components/auth/AuthGate';
+
+const items = [
+  ['Dashboard', 'dashboard', LayoutDashboard],
+  ['Kasir', 'kasir', Receipt],
+  ['Katalog', 'inventori/katalog', Boxes],
+  ['Pemasok', 'pemasok', Truck],
+  ['Tim AI', '', MessagesSquare],
+  ['Profil', 'profil', UserRound],
+] as const;
+
+export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
+  const current = usePathname();
+  const base = '/app/' + encodeURIComponent(workspaceSlug);
+  const auth = useWorkspaceAuth();
+
+  return (
+    <aside className="store-nav">
+      <div className="flex items-center justify-between gap-2">
+        <strong className="wordmark">Mumtaz</strong>
+        {auth && (
+          <span
+            className={
+              auth.role === 'owner'
+                ? 'rounded-full bg-pink-100 border border-pink-200 px-2.5 py-0.5 text-xs font-bold text-pink-800'
+                : 'rounded-full bg-sky-100 border border-sky-200 px-2.5 py-0.5 text-xs font-bold text-sky-800'
+            }
+          >
+            {formatRoleLabel(auth.role)}
+          </span>
+        )}
+      </div>
+
+      <p className="text-xs font-medium text-slate-500 break-words">
+        Workspace · {workspaceSlug}
+        {auth?.email ? ` (${auth.email})` : ''}
+      </p>
+
+      <nav aria-label="Menu workspace">
+        {items.map(([label, route, Icon]) => {
+          const href = route ? `${base}/${route}` : base;
+          return (
+            <Link key={label} href={href} aria-current={current === href ? 'page' : undefined}>
+              <Icon size={17} aria-hidden="true" />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {auth && (
+        <button
+          type="button"
+          onClick={auth.signOut}
+          className="mt-2 md:mt-4 inline-flex items-center gap-2 rounded-xl border border-pink-200 bg-pink-50/70 hover:bg-pink-100 px-3.5 py-2 text-xs font-semibold text-pink-800 transition-colors"
+        >
+          <LogOut size={15} aria-hidden="true" />
+          <span>Keluar</span>
+        </button>
+      )}
+    </aside>
+  );
 }

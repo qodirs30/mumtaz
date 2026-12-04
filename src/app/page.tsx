@@ -2,5 +2,5 @@
 import { redirect } from 'next/navigation';
 
 export default function RootPage() {
-  redirect('/app/demo/dashboard');
+  redirect('/app/mumtaz/dashboard');
 }

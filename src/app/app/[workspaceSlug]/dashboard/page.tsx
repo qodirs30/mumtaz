@@ -1,5 +1,91 @@
 import Link from 'next/link';
-import {ReceiptText,ChevronRight} from 'lucide-react';
-export default function DashboardPage({params}:{params:{workspaceSlug:string}}){const base='/app/'+encodeURIComponent(params.workspaceSlug);
-return <div className="mx-auto max-w-6xl"><header className="border-b border-white/15 pb-6"><p className="text-sm text-emerald-200">Backoffice / {params.workspaceSlug}</p><h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">Dashboard</h1></header><div className="mt-8 grid gap-8 xl:grid-cols-[1.5fr_1fr]"><section className="flex flex-col items-start rounded-2xl bg-[#dcebe0] p-6 text-[#14271f] sm:p-9"><ReceiptText size={34} aria-hidden="true"/><h2 className="mt-8 text-3xl font-semibold tracking-tight">Meja kasir</h2><p className="mt-2 leading-relaxed">Buka shift, cari barang, dan cek pesanan dari satu tempat.</p><Link href={base+'/kasir'} className="mt-7 inline-flex min-h-11 items-center rounded-lg bg-[#134735] px-5 font-semibold text-white hover:bg-[#0d3527]">Masuk ke kasir</Link></section><section className="py-3"><h2 className="mb-4 text-xl font-semibold">Operasional toko</h2>{[['Katalog barang & jasa','Cek barang sebelum masuk kasir','inventori/katalog'],['Pemasok','Cari kontak dan rekening pemasok','pemasok']].map(([t,d,r])=><Link key={r} href={base+'/'+r} className="flex items-center justify-between gap-3 border-t border-white/15 py-5 hover:text-emerald-200"><div><strong>{t}</strong><p className="mt-1 text-sm text-[#b6c8be]">{d}</p></div><ChevronRight size={18} aria-hidden="true"/></Link>)}</section></div><section className="mt-10 border-t border-white/15 pt-6"><h2 className="text-xl font-semibold">Ringkasan keuangan</h2><p className="mt-2 max-w-xl text-[#b6c8be]">Dashboard belum terhubung ke laporan transaksi. Omzet, laba, dan saldo belum tersedia.</p></section></div>}
+import { Receipt, Boxes, Truck, UserRound, ArrowRight } from 'lucide-react';
 
+export const metadata = { title: 'Dashboard' };
+
+export default function DashboardPage({ params }: { params: { workspaceSlug: string } }) {
+  const base = '/app/' + encodeURIComponent(params.workspaceSlug);
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-sm font-medium text-sky-800">Ruang toko / {params.workspaceSlug}</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Dashboard</h1>
+        </div>
+        <Link href={`${base}/kasir`} className="mumtaz-btn-pink self-start sm:self-auto">
+          <Receipt size={17} aria-hidden="true" />
+          <span>Buka kasir</span>
+        </Link>
+      </header>
+
+      <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <section className="mumtaz-card flex flex-col justify-between gap-5 bg-gradient-to-br from-sky-50 via-white to-pink-50 p-6 sm:p-7">
+          <div className="space-y-2">
+            <h2 className="text-xl font-bold text-slate-900">Meja kasir</h2>
+            <p className="text-sm leading-relaxed text-slate-700">
+              Cari barang atau pindai barcode, atur jumlah, lalu terima pembayaran tunai atau QRIS.
+              Stok dan jurnal langsung tercatat setelah pembayaran berhasil.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link href={`${base}/kasir`} className="mumtaz-btn-primary">
+              Mulai transaksi
+            </Link>
+            <Link
+              href={`${base}/profil`}
+              className="inline-flex items-center gap-2 rounded-xl border border-pink-200 bg-white px-4 py-2.5 text-sm font-semibold text-pink-800 transition-colors hover:bg-pink-50"
+            >
+              <UserRound size={16} aria-hidden="true" />
+              <span>Atur struk dan QRIS</span>
+            </Link>
+          </div>
+        </section>
+
+        <section className="mumtaz-card p-6">
+          <h2 className="mb-3 text-base font-bold text-slate-900">Operasional toko</h2>
+          <div className="grid gap-2.5">
+            <Link
+              href={`${base}/inventori/katalog`}
+              className="flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-sky-100/70"
+            >
+              <span className="flex items-center gap-2.5">
+                <Boxes size={18} className="text-sky-700" aria-hidden="true" />
+                Katalog barang dan stok
+              </span>
+              <ArrowRight size={16} className="text-slate-500" aria-hidden="true" />
+            </Link>
+            <Link
+              href={`${base}/pemasok`}
+              className="flex items-center justify-between rounded-xl border border-pink-200 bg-pink-50/60 px-4 py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-pink-100/70"
+            >
+              <span className="flex items-center gap-2.5">
+                <Truck size={18} className="text-pink-700" aria-hidden="true" />
+                Daftar pemasok
+              </span>
+              <ArrowRight size={16} className="text-slate-500" aria-hidden="true" />
+            </Link>
+            <Link
+              href={`${base}/profil`}
+              className="flex items-center justify-between rounded-xl border border-sky-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-sky-50"
+            >
+              <span className="flex items-center gap-2.5">
+                <UserRound size={18} className="text-sky-700" aria-hidden="true" />
+                Profil toko, printer, QRIS
+              </span>
+              <ArrowRight size={16} className="text-slate-500" aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+      </div>
+
+      <section className="mumtaz-card p-6">
+        <h2 className="text-base font-bold text-slate-900">Ringkasan keuangan</h2>
+        <p className="mt-1.5 text-sm text-slate-700">
+          Laporan omzet, HPP, dan saldo belum ditampilkan di sini. Datanya sudah masuk ke jurnal
+          setiap kali pembayaran kasir berhasil, tetapi halaman laporan belum dibuat.
+        </p>
+      </section>
+    </div>
+  );
+}

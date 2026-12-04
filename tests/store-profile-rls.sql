@@ -1,0 +1,20 @@
+begin;
+insert into public.workspaces(id,slug,name) values ('10000000-0000-0000-0000-000000000001','profile-test','Test'), ('10000000-0000-0000-0000-000000000002','profile-other','Other');
+insert into public.workspace_members(workspace_id,user_id,role) select id,'20000000-0000-0000-0000-000000000001','owner' from public.workspaces where slug='profile-test';
+insert into public.workspace_members(workspace_id,user_id,role) select id,'20000000-0000-0000-0000-000000000002','admin' from public.workspaces where slug='profile-test';
+set local role authenticated;
+set local request.jwt.claim.sub='20000000-0000-0000-0000-000000000001';
+insert into public.store_profiles(workspace_id,name,qris_path) values ('10000000-0000-0000-0000-000000000001','Toko','10000000-0000-0000-0000-000000000001/qris/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png');
+set local request.jwt.claim.sub='20000000-0000-0000-0000-000000000002';
+update public.store_profiles set paper_mm=80;
+do $$ declare w uuid := '10000000-0000-0000-0000-000000000001'; begin
+ if (select paper_mm from public.store_profiles where workspace_id=w) is distinct from 80 then raise exception 'admin update failed'; end if;
+ begin update public.store_profiles set qris_path=null; raise exception 'admin cleared QR'; exception when insufficient_privilege then null; end;
+ begin insert into storage.objects(bucket_id,name) values ('store-profile',w||'/qris/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.png'); raise exception 'admin uploaded QR'; exception when insufficient_privilege then null; end;
+ begin insert into public.store_profiles(workspace_id,name) values ('10000000-0000-0000-0000-000000000002','Wrong'); raise exception 'cross-workspace write'; exception when insufficient_privilege then null; end;
+ end $$;
+set local request.jwt.claim.sub='20000000-0000-0000-0000-000000000099';
+do $$ begin if exists(select from public.store_profiles) or exists(select from public.profile_workspace('profile-test')) then raise exception 'nonmember read'; end if; end $$;
+set local role anon;
+do $$ begin perform 1 from public.store_profiles; raise exception 'anonymous read'; exception when insufficient_privilege then null; end $$;
+rollback;
