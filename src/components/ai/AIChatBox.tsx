@@ -1,22 +1,35 @@
 'use client';
+
 import { useState } from 'react';
-import { parseUserInput } from '@/lib/ai/parser';
+import { supabase } from '@/lib/supabase/client';
+
+type Draft = { action_type: string; payload: unknown };
 
 export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [draft, setDraft] = useState<Awaited<ReturnType<typeof parseUserInput>> | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   async function send() {
     if (!input.trim() || busy) return;
     setBusy(true);
     setError('');
     try {
-      setDraft(await parseUserInput(input));
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+      if (!token) throw Error('Sesi berakhir. Masuk kembali.');
+      const response = await fetch('/api/ai/draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ input }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string } & Partial<Draft>;
+      if (!response.ok) throw Error(payload.error || 'Draf gagal dibuat.');
+      setDraft({ action_type: payload.action_type ?? 'DRAFT', payload: payload.payload ?? {} });
       setInput('');
-    } catch {
-      setError('Draf belum bisa dibuat. Periksa koneksi lalu coba lagi.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Draf gagal dibuat.');
     } finally {
       setBusy(false);
     }
@@ -32,14 +45,15 @@ export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) 
           id="description"
           className="mumtaz-input"
           rows={3}
+          maxLength={2000}
           placeholder="Contoh: Beli 5 dus susu UHT dari PT Sumber Makmur Rp 750.000 tunai"
           value={input}
           disabled={busy}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void send();
             }
           }}
         />
