@@ -70,9 +70,7 @@ function LoginForm() {
     <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md mumtaz-card p-6 sm:p-8 space-y-6">
         <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-sky-500 to-pink-500 flex items-center justify-center text-white shadow-sm">
-            <Store size={22} aria-hidden="true" />
-          </div>
+          <img src="/brand/icon-192.png" alt="" width={40} height={40} className="shrink-0 rounded-md" />
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-sky-600 to-pink-600">
               Mumtaz

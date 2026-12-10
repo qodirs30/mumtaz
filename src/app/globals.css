@@ -85,6 +85,14 @@
   }
 }
 
+@media screen {
+  html[data-theme="forest"] body { background: #eef5ed; }
+  [data-theme="forest"] :is(.bg-sky-50,.bg-pink-50) { background-color:#edf5ec; }
+  [data-theme="forest"] :is(.mumtaz-card,.panel,.store-rail,.mumtaz-input) { border-color:#bdd1bb; }
+  [data-theme="forest"] :is(.primary,.mumtaz-btn-pink,.mumtaz-btn-primary) { background:#245840; color:white; }
+  [data-theme="forest"] .store-nav nav a[aria-current="page"] {background:#d7ead4;border-color:#a7c6aa;}
+  [data-theme="forest"] .store-nav .wordmark {background:none;color:#245840;}
+}
 ::-webkit-scrollbar {
   width: 6px;
 }

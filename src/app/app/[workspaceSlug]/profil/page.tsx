@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import ThemePicker from './ThemePicker';
 import ProfileEditor, { type Profile } from './ProfileEditor';
 
 type Loaded = { id: string; role: string; profile: Profile; exists: boolean; logo: Blob | null; qris: Blob | null };
@@ -41,6 +42,6 @@ function WorkspaceProfile({ slug }: { slug: string }) {
     });
     return () => { active = false; auth.subscription.unsubscribe(); };
   }, [slug, attempt]);
-  return <section className="rounded-xl bg-sky-50 p-4 text-slate-900 sm:p-7"><h1 className="mb-5 text-3xl font-bold">Profil toko</h1>{data ? <ProfileEditor {...data} /> : error ? <div role="alert">{error} <button className="min-h-11 underline" onClick={() => { setError(''); retry(x => x+1); }}>Coba lagi</button></div> : <p role="status">Memuat profil toko…</p>}</section>;
+  return <section className="rounded-xl bg-sky-50 p-4 text-slate-900 sm:p-7"><h1 className="mb-5 text-3xl font-bold">Profil toko</h1><ThemePicker />{data ? <ProfileEditor {...data} /> : error ? <div role="alert">{error} <button className="min-h-11 underline" onClick={() => { setError(''); retry(x => x+1); }}>Coba lagi</button></div> : <p role="status">Memuat profil toko…</p>}</section>;
 }
 export default function Page({ params }: { params: { workspaceSlug: string } }) { return <WorkspaceProfile key={params.workspaceSlug} slug={params.workspaceSlug} />; }
