@@ -45,38 +45,56 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
   return (
     <aside className="store-nav">
       <div className="flex items-center justify-between gap-2">
-        <span className="md:ml-auto inline-flex items-center gap-2"><img src="/brand/icon-192.png" alt="" width={40} height={40} className="shrink-0 rounded-md" /><strong className="wordmark">Mumtaz</strong></span>
+        <span className="inline-flex items-center gap-2.5">
+          <img src="/brand/icon-192.png" alt="" width={36} height={36} className="shrink-0 rounded-md" />
+          <strong className="wordmark">Mumtaz</strong>
+        </span>
         <button type="button" ref={toggle} aria-controls="workspace-menu" aria-expanded={open}
           onClick={() => setOpen(value => !value)}
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-500 px-3 font-semibold text-slate-800 hover:bg-sky-50 active:bg-sky-100 focus-visible:outline-sky-800 md:hidden">
           <ToggleIcon size={19} aria-hidden="true" /> Menu
         </button>
-        {auth && (
-          <span
-            className={
-              auth.role === 'owner'
-                ? 'hidden md:inline rounded-full bg-pink-100 border border-pink-200 px-2.5 py-0.5 text-xs font-bold text-pink-800'
-                : 'hidden md:inline rounded-full bg-sky-100 border border-sky-200 px-2.5 py-0.5 text-xs font-bold text-sky-800'
-            }
-          >
-            {formatRoleLabel(auth.role)}
-          </span>
-        )}
       </div>
 
       <div id="workspace-menu" className={open ? "contents" : "hidden md:contents"}>
-      <p className="text-xs font-medium text-slate-500 break-words">
-        Workspace · {workspaceSlug}
-        {auth && <span className="md:hidden"> · {formatRoleLabel(auth.role)}</span>}
-        {auth?.email ? ` (${auth.email})` : ''}
-      </p>
+      <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2.5 space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <span className="text-xs font-semibold text-slate-700">Toko · {workspaceSlug}</span>
+          {auth && (
+            <span
+              className={
+                auth.role === 'owner'
+                  ? 'inline-flex items-center rounded-full bg-pink-100 border border-pink-200 px-2 py-0.5 text-[11px] font-bold text-pink-800 whitespace-nowrap'
+                  : 'inline-flex items-center rounded-full bg-sky-100 border border-sky-200 px-2 py-0.5 text-[11px] font-bold text-sky-800 whitespace-nowrap'
+              }
+            >
+              {formatRoleLabel(auth.role)}
+            </span>
+          )}
+        </div>
+        {auth?.email && (
+          <p className="text-[11px] text-slate-500 truncate" title={auth.email}>
+            {auth.email}
+          </p>
+        )}
+      </div>
 
       <nav aria-label="Menu workspace">
         {items.map(([label, route, Icon]) => {
           const href = route ? `${base}/${route}` : base;
           return (
-            <Link key={label} href={href} onClick={() => setOpen(false)} aria-current={current === href ? 'page' : undefined}>
-              <Icon size={17} aria-hidden="true" />
+            <Link
+              key={label}
+              href={href}
+              onClick={() => setOpen(false)}
+              aria-current={current === href ? 'page' : undefined}
+              className={
+                current === href
+                  ? 'flex items-center gap-2.5 rounded-xl border border-pink-200 bg-gradient-to-r from-sky-100 to-pink-100 px-3.5 py-2.5 text-sm font-bold text-slate-950 shadow-sm'
+                  : 'flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-sky-50 hover:text-sky-800'
+              }
+            >
+              <Icon size={17} aria-hidden={true} />
               {label}
             </Link>
           );
