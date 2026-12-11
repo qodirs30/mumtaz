@@ -19,7 +19,7 @@ function safeAiError(error: unknown): { message: string; status: number } {
   if (/AI gagal mengekstrak data/i.test(raw)) {
     return { message: raw, status: 422 };
   }
-  return { message: 'Qodirs sedang sibuk atau belum bisa menjawab. Coba lagi sebentar.', status: 502 };
+  return { message: 'qodirs sedang sibuk atau belum bisa menjawab. Coba lagi sebentar.', status: 502 };
 }
 
 export async function POST(request: Request) {
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
 
   if (mode === 'chat') {
     if (!Array.isArray(body.messages) || body.messages.length === 0) {
-      return NextResponse.json({ error: 'Tulis dulu pertanyaan untuk Qodirs.' }, { status: 400 });
+      return NextResponse.json({ error: 'Tulis dulu pertanyaan untuk qodirs.' }, { status: 400 });
     }
     if (body.messages.length > 20) {
       return NextResponse.json({ error: 'Percakapan terlalu panjang. Mulai obrolan baru.' }, { status: 400 });

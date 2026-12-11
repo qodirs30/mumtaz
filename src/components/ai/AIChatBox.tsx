@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { MessageSquare, FileText, RotateCcw, Send } from 'lucide-react';
+import { MessageSquare, FileText, RotateCcw, Send, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
+import { formatChatText } from '@/lib/ai/formatText';
 
 type Draft = { action_type: string; payload: unknown };
 type ChatMessage = { role: 'user' | 'model'; text: string };
@@ -12,6 +13,31 @@ const STARTER_PROMPTS = [
   'Bantu hitung margin & harga jual produk yang aman',
   'Kasih ide marketing & promo biar toko makin ramai',
 ];
+
+function FormattedMessage({ text }: { text: string }) {
+  const lines = formatChatText(text);
+  return (
+    <div className="space-y-1.5 leading-relaxed">
+      {lines.map((line, i) => {
+        const isBlank = line.segments.length === 1 && line.segments[0].text === '';
+        if (isBlank) return <div key={i} className="h-1" aria-hidden="true" />;
+        return (
+          <p key={i} className={line.heading ? 'font-bold text-slate-950 pt-1' : undefined}>
+            {line.segments.map((seg, j) =>
+              seg.bold ? (
+                <strong key={j} className="font-bold text-slate-950">
+                  {seg.text}
+                </strong>
+              ) : (
+                <span key={j}>{seg.text}</span>
+              )
+            )}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) {
   const [mode, setMode] = useState<'chat' | 'draft'>('chat');
@@ -50,11 +76,11 @@ export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) 
         reply?: string;
       };
       if (!response.ok || !payload.reply) {
-        throw Error(payload.error || 'Qodirs gagal menjawab.');
+        throw Error(payload.error || 'qodirs gagal menjawab.');
       }
       setMessages([...nextMessages, { role: 'model', text: payload.reply }]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Qodirs gagal menjawab.');
+      setError(err instanceof Error ? err.message : 'qodirs gagal menjawab.');
     } finally {
       setBusy(false);
     }
@@ -96,9 +122,9 @@ export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) 
   }
 
   return (
-    <section aria-label={'Asisten Qodirs ' + workspaceSlug} className="mumtaz-card space-y-4 p-4 sm:p-6">
+    <section aria-label={'Asisten qodirs ' + workspaceSlug} className="mumtaz-card space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-100 pb-3">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Mode Qodirs">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Mode qodirs">
           <button
             type="button"
             role="tab"
@@ -156,7 +182,7 @@ export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) 
           {messages.length === 0 ? (
             <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-4 space-y-3">
               <p className="text-sm text-slate-800">
-                Halo, saya <strong>Qodirs</strong>, asisten bisnis toko Mumtaz. Mau diskusi soal atur margin, harga jual, atau strategi marketing?
+                Halo, saya <strong>qodirs</strong>, asisten bisnis toko Mumtaz. Mau diskusi soal atur margin, harga jual, atau strategi marketing?
               </p>
               <div className="flex flex-wrap gap-2">
                 {STARTER_PROMPTS.map((prompt) => (
@@ -180,15 +206,33 @@ export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) 
                   className={
                     item.role === 'user'
                       ? 'ml-auto max-w-[85%] rounded-2xl bg-sky-600 px-4 py-2.5 text-sm text-white whitespace-pre-wrap'
-                      : 'mr-auto max-w-[90%] rounded-2xl border border-sky-200 bg-white px-4 py-2.5 text-sm text-slate-900 whitespace-pre-wrap'
+                      : 'mr-auto max-w-[90%] rounded-2xl border border-sky-200 bg-white px-4 py-2.5 text-sm text-slate-900'
                   }
                 >
                   <p className={item.role === 'user' ? 'mb-1 text-[11px] font-bold text-sky-100' : 'mb-1 text-[11px] font-bold text-pink-700'}>
-                    {item.role === 'user' ? 'Kamu' : 'Qodirs'}
+                    {item.role === 'user' ? 'Kamu' : 'qodirs'}
                   </p>
-                  {item.text}
+                  {item.role === 'user' ? item.text : <FormattedMessage text={item.text} />}
                 </div>
               ))}
+
+              {busy && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="mr-auto max-w-[75%] rounded-2xl border border-sky-200 bg-white px-4 py-3 text-sm text-slate-700"
+                >
+                  <p className="mb-1.5 text-[11px] font-bold text-pink-700">qodirs</p>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1" aria-hidden="true">
+                      <span className="h-2 w-2 rounded-full bg-pink-500 animate-bounce [animation-delay:-0.3s]" />
+                      <span className="h-2 w-2 rounded-full bg-sky-500 animate-bounce [animation-delay:-0.15s]" />
+                      <span className="h-2 w-2 rounded-full bg-pink-500 animate-bounce" />
+                    </span>
+                    <span className="text-xs font-medium text-slate-600">qodirs sedang berpikir...</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -196,7 +240,7 @@ export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) 
 
       <div className="space-y-1.5">
         <label htmlFor="description" className="block text-sm font-bold text-slate-800">
-          {mode === 'chat' ? 'Tanya atau diskusi dengan Qodirs' : 'Ceritakan transaksinya'}
+          {mode === 'chat' ? 'Tanya atau diskusi dengan qodirs' : 'Ceritakan transaksinya'}
         </label>
         <textarea
           id="description"
@@ -224,7 +268,7 @@ export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) 
         <p role="status" className="text-xs text-slate-600">
           {busy
             ? mode === 'chat'
-              ? 'Qodirs sedang berpikir...'
+              ? 'qodirs sedang berpikir...'
               : 'Menyiapkan draf...'
             : mode === 'chat'
               ? 'Diskusi tidak mengubah data kasir atau stok. Shift+Enter untuk baris baru.'
@@ -236,8 +280,12 @@ export default function AIChatBox({ workspaceSlug }: { workspaceSlug: string }) 
           onClick={handleSubmit}
           disabled={busy || !input.trim()}
         >
-          <Send size={15} aria-hidden="true" />
-          {busy ? 'Memproses...' : mode === 'chat' ? 'Kirim ke Qodirs' : 'Buat draf'}
+          {busy ? (
+            <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Send size={15} aria-hidden="true" />
+          )}
+          {busy ? 'Memproses...' : mode === 'chat' ? 'Kirim ke qodirs' : 'Buat draf'}
         </button>
       </div>
 

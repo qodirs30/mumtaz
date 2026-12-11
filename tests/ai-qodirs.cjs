@@ -17,6 +17,7 @@ function loadTs(relPath, customRequire) {
 }
 
 const geminiMod = loadTs('src/lib/ai/gemini.ts');
+const formatMod = loadTs('src/lib/ai/formatText.ts');
 const parserSource = fs.readFileSync(path.join(__dirname, '..', 'src/lib/ai/parser.ts'), 'utf8');
 
 test('resolveModelLadder uses free-tier defaults and filters invalid names', () => {
@@ -51,8 +52,18 @@ test('runWithLadder falls back on 429/404 and aborts immediately on 401', async 
   assert.deepEqual(aborted, ['m1']);
 });
 
-test('Qodirs identity and business discussion prompt', () => {
-  assert.match(parserSource, /Kamu adalah \*\*Qodirs\*\*/);
+test('qodirs identity and business discussion prompt', () => {
+  assert.match(parserSource, /Kamu adalah qodirs/);
   assert.match(parserSource, /margin/i);
   assert.match(parserSource, /marketing/i);
+});
+
+test('formatChatText parses bold, headings, and bullets without raw **', () => {
+  const lines = formatMod.formatChatText('### Strategi\n* **Margin**: naikkan 10%\nSisa **teks');
+  assert.equal(lines[0].heading, true);
+  assert.equal(lines[0].segments[0].text, 'Strategi');
+  assert.equal(lines[1].segments[0].text, '• ');
+  assert.equal(lines[1].segments[1].text, 'Margin');
+  assert.equal(lines[1].segments[1].bold, true);
+  assert.equal(lines[2].segments[0].text, 'Sisa teks');
 });
