@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
+import { cartSubtotal, quoteDiscount } from '@/lib/accounting/discount';
 import { scopeFor, type Scope } from '@/lib/catalog';
 
 type Product = {
@@ -32,7 +33,7 @@ type Product = {
 
 type Line = { product: Product; qty: number };
 type Store = { name: string; address: string; paper_mm: number; qris_path: string | null };
-type Paid = { lines: Line[]; total: number; method: 'cash' | 'qrish'; at: string; received: number };
+type Paid = { lines: Line[]; subtotal: number; discount: number; total: number; method: 'cash' | 'qrish'; at: string; received: number };
 type Shift = {
   id: string;
   shift_code: string;
@@ -43,7 +44,7 @@ type Shift = {
 };
 type Account = { id: string; category: string | null; is_cash_bank: boolean | null };
 
-const rupiah = (value: number) => 'Rp ' + Math.round(value).toLocaleString('id-ID');
+const rupiah = (value: number) => 'Rp ' + value.toLocaleString('id-ID');
 const digits = (value: string) => Math.round(Number(value.replace(/[^0-9]/g, '')) || 0);
 
 function explain(message: string) {
@@ -52,6 +53,9 @@ function explain(message: string) {
   if (/Invalid checkout accounts/i.test(message)) return 'Akun COA belum lengkap. Jalankan sql 10_coa_seed.sql di Supabase.';
   if (/Checkout not permitted|identity mismatch/i.test(message)) return 'Akun ini tidak punya izin melakukan pembayaran.';
   if (/duplicate cart line/i.test(message)) return 'Ada barang ganda di keranjang. Kosongkan lalu susun ulang.';
+  if (/Could not find the function.*pos_checkout_atomic|p_discount/i.test(message)) {
+    return 'Fitur diskon butuh migrasi 12_pos_discount.sql di Supabase.';
+  }
   return 'Pembayaran gagal: ' + message;
 }
 
@@ -169,6 +173,8 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<Line[]>([]);
   const [method, setMethod] = useState<'cash' | 'qrish'>('cash');
+  const [discountText, setDiscountText] = useState('');
+  useEffect(() => { if (!cart.length) setDiscountText(''); }, [cart.length]);
   const [cash, setCash] = useState('');
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState('');
@@ -238,7 +244,9 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
     );
   }, [products, search]);
 
-  const total = cart.reduce((sum, line) => sum + Math.round(line.product.sell_price) * line.qty, 0);
+  const subtotal = cartSubtotal(cart);
+  const quote = quoteDiscount(subtotal, discountText);
+  const total = quote?.total ?? 0;
   const received = digits(cash);
   const change = received - total;
 
@@ -355,7 +363,7 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
   }
 
   async function pay() {
-    if (!scope || cart.length === 0 || paying) return;
+    if (!scope || cart.length === 0 || paying || !quote) return;
     if (!shift) {
       setPayError('Buka shift dulu sebelum menerima pembayaran.');
       return;
@@ -378,7 +386,7 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
       const inventory = accounts.find((account) => account.category === 'asset' && !account.is_cash_bank);
       const cogs = accounts.find((account) => account.category === 'expense');
       if (!cashAccount || !revenue || !inventory || !cogs) throw Error('Invalid checkout accounts');
-      const result = await supabase.rpc('pos_checkout_atomic', {
+      const rpcArgs: Record<string, unknown> = {
         p_workspace_id: scope.id,
         p_cashier_id: cashier,
         p_items: cart.map((line) => ({
@@ -392,11 +400,15 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
         p_revenue_account_id: revenue.id,
         p_inventory_account_id: inventory.id,
         p_cogs_account_id: cogs.id,
-      });
+      };
+      if (quote.discount > 0) rpcArgs.p_discount = quote.discount;
+      const result = await supabase.rpc('pos_checkout_atomic', rpcArgs);
       if (result.error) throw Error(result.error.message || 'Pembayaran ditolak.');
       setPaid({
         lines: cart,
-        total,
+        subtotal: result.data?.subtotal ?? subtotal,
+        discount: result.data?.discount ?? quote.discount,
+        total: result.data?.total ?? total,
         method,
         received: method === 'cash' ? received : total,
         at: new Date().toLocaleString('id-ID'),
@@ -644,9 +656,15 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
             )}
 
             <div className="mt-4 space-y-3 border-t border-sky-100 pt-4">
+              <p>Subtotal: {rupiah(subtotal)}</p>
+              <label className="block text-sm font-semibold">Diskon nominal (Rp)
+                <input className="mumtaz-input mt-1" inputMode="numeric" value={discountText} placeholder="0"
+                  disabled={!cart.length || paying} onChange={(e) => setDiscountText(e.target.value)} />
+              </label>
+              {!!cart.length && !quote && <p role="alert">Diskon harus rupiah bulat, minimal nol dan kurang dari subtotal.</p>}
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-700">Total</span>
-                <span className="text-xl font-bold text-slate-900">{rupiah(total)}</span>
+                <span className="text-xl font-bold text-slate-900">{quote || !cart.length ? rupiah(total) : '—'}</span>
               </div>
 
               <fieldset className="space-y-2">
@@ -706,7 +724,7 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
                   </p>
                 )}
 
-                {method === 'cash' && received > 0 && (
+                {method === 'cash' && quote && received > 0 && (
                   <p className="flex items-center justify-between text-sm">
                     <span className="text-slate-700">Kembalian</span>
                     <span className={change < 0 ? 'font-bold text-pink-800' : 'font-bold text-sky-900'}>
@@ -725,10 +743,10 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
               <button
                 type="button"
                 onClick={pay}
-                disabled={cart.length === 0 || paying || !canSell || !shift}
+                disabled={!quote || cart.length === 0 || paying || !canSell || !shift}
                 className="mumtaz-btn-pink w-full py-3 text-base"
               >
-                {paying ? 'Memproses...' : 'Bayar ' + rupiah(total)}
+                {paying ? 'Memproses...' : quote ? 'Bayar ' + rupiah(total) : 'Bayar'}
               </button>
               {!shift && canSell && (
                 <p className="text-center text-xs font-medium text-slate-600">
@@ -758,6 +776,8 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
                   ))}
                 </ul>
                 <hr className="my-2 border-dashed border-slate-400" />
+                <p className="flex justify-between text-xs"><span>Subtotal</span><span>{rupiah(paid.subtotal)}</span></p>
+                <p className="flex justify-between text-xs"><span>Diskon</span><span>−{rupiah(paid.discount)}</span></p>
                 <p className="flex justify-between text-sm font-bold">
                   <span>Total</span>
                   <span>{rupiah(paid.total)}</span>
