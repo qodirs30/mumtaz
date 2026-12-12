@@ -13,6 +13,7 @@ export type AnalyticsJournalLine = {
 export type AnalyticsJournal = {
   id: string;
   txn_date: string;
+  is_reversal?: boolean;
   journal_lines: AnalyticsJournalLine[];
 };
 
@@ -163,7 +164,7 @@ export function buildDashboardStats(input: {
   }
 
   const grossProfit = omzet - hpp;
-  const txnCount = input.journals.length;
+  const txnCount = input.journals.filter(j => !j.is_reversal).length;
   const avgTicket = txnCount > 0 ? Math.round(omzet / txnCount) : 0;
   const marginLabel = omzet > 0 ? ((grossProfit / omzet) * 100).toFixed(1).replace('.', ',') + '%' : '-';
 
@@ -215,9 +216,8 @@ export function buildDashboardStats(input: {
 
   const qtyByItem = new Map<string, number>();
   for (const mv of input.movements) {
-    if (mv.ref_id && !journalIds.has(mv.ref_id)) continue;
-    const sold = Math.abs(Number(mv.qty_delta ?? 0));
-    if (sold <= 0) continue;
+    if (!mv.ref_id || !journalIds.has(mv.ref_id)) continue;
+    const sold = -Number(mv.qty_delta ?? 0);
     qtyByItem.set(mv.item_id, (qtyByItem.get(mv.item_id) ?? 0) + sold);
   }
 

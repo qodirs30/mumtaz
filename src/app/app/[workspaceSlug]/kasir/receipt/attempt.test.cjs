@@ -1,0 +1,10 @@
+const assert = require('node:assert/strict');
+const ts=require('typescript'), fs=require('node:fs');
+const api={};require('node:vm').compileFunction(ts.transpileModule(fs.readFileSync(require.resolve('./attempt.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,['exports'])(api);
+const {attemptSlot,remember}=api;
+const map = new Map(); const storage = {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+const slot = attemptSlot('u','w'); const args={p_total_amount:12};
+const first=remember(storage,slot,args); assert.deepEqual(remember(storage,slot,args),first);
+assert.throws(()=>remember(storage,slot,{p_total_amount:13}));
+assert.notEqual(remember(storage,attemptSlot('u2','w'),args).key,first.key);
+assert.notEqual(remember(storage,attemptSlot('u','w2'),args).key,first.key);

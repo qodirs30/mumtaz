@@ -55,7 +55,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
         supabase.from('coa_accounts').select('id,category,is_cash_bank').eq('workspace_id', next.id),
         supabase
           .from('journals')
-          .select('id,txn_date,journal_lines(account_id,debit,credit)')
+          .select('id,txn_date,is_reversal,journal_lines(account_id,debit,credit)')
           .eq('workspace_id', next.id)
           .eq('status', 'posted')
           .eq('source_type', 'pos_sale')
@@ -81,7 +81,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
         const mvRes = await supabase
           .from('stock_movements')
           .select('item_id,qty_delta,ref_id')
-          .eq('ref_type', 'pos_sale')
+          .in('ref_type', ['pos_sale', 'pos_return'])
           .in('ref_id', journalIds.slice(0, 500));
         if (!mvRes.error && mvRes.data) {
           loadedMovements = mvRes.data as AnalyticsMovement[];
@@ -384,7 +384,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
                             {idx + 1}. {item.name}
                           </span>
                           <span className="shrink-0 text-xs font-bold text-pink-700">
-                            {item.qtySold} terjual · {rupiah(item.estRevenue)}
+                            {item.qtySold} unit neto
                           </span>
                         </div>
                         <div className="h-2 w-full overflow-hidden rounded-full bg-pink-50">
@@ -429,7 +429,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
                             : 'shrink-0 rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-800'
                         }
                       >
-                        {item.qtySold} terjual
+                        {item.qtySold} unit neto
                       </span>
                     </li>
                   ))}

@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import Receipt from '../kasir/receipt/Receipt';
 import { supabase } from '@/lib/supabase/client';
 import css from './profile.module.css';
 
@@ -18,9 +18,6 @@ export default function ProfileEditor(props: Props) {
   const [savedImages, setSavedImages] = useState({logo: props.logo, qris: props.qris});
   const logo = useImage(files.logo || savedImages.logo), qris = useImage(files.qris || savedImages.qris);
   const editable = ['owner','admin'].includes(props.role);
-  const printRoot = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
   function change(values: Partial<Profile>) { report(''); edit({ ...draft, ...values }); }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!editable || busy) return;
@@ -53,6 +50,5 @@ export default function ProfileEditor(props: Props) {
       if (!valid) e.target.value=''; setFiles({...files,[kind]:valid ? file : undefined}); report(valid ? '' : 'Pilih PNG atau JPEG, maksimal 5 MiB.');
     }}/></label>;
   }
-  const receipt = <article className={css.paper} style={{width:`${draft.paper_mm}mm`}}>{logo && <img src={logo} alt="Logo toko" className={css.logo}/>}<strong>{draft.name || 'Nama toko'}</strong><div>{draft.address}</div><hr/><b>UJI CETAK</b><div>Kertas {draft.paper_mm} mm</div><div>Bukan bukti transaksi</div>{qris && <img src={qris} alt="QRIS toko" className={css.qris}/>}</article>;
-  return <div className={css.layout}><form onSubmit={save}><fieldset disabled={!editable || busy}><legend>Identitas pada struk</legend><label>Nama toko<input required maxLength={120} value={draft.name} onChange={e=>change({name:e.target.value})}/></label><label>Alamat<textarea maxLength={500} value={draft.address} onChange={e=>change({address:e.target.value})}/></label>{picker('logo','Logo toko')}{picker('qris','QRIS statis')}<small>PNG atau JPEG, maksimal 5 MiB. Hanya owner dapat mengganti QRIS. Gambar disimpan tanpa kompresi ulang.</small><label>Lebar kertas<select value={draft.paper_mm} onChange={e=>change({paper_mm:Number(e.target.value)})}><option value={58}>58 mm</option><option value={80}>80 mm</option></select></label>{editable && <button className={css.save}>{busy?'Menyimpan…':'Simpan profil'}</button>}</fieldset>{!editable && <p>Anda dapat melihat profil dan menguji cetak.</p>}<p role="status">{status}</p></form><section className={css.preview}><h2>Pratinjau struk</h2>{receipt}<button disabled={busy} type="button" onClick={async()=>{try {await Promise.all(Array.from(printRoot.current!.querySelectorAll('img'), img=>img.decode())); window.print();} catch { report('Gambar belum siap dicetak.'); }}}>Uji cetak</button><small>Pilih kertas {draft.paper_mm} mm dan skala 100% di dialog cetak.</small></section>{mounted && createPortal(<div ref={printRoot} className={css.print}>{receipt}</div>,document.body)}</div>;
+  return <div className={css.layout}><form onSubmit={save}><fieldset disabled={!editable || busy}><legend>Identitas pada struk</legend><label>Nama toko<input required maxLength={120} value={draft.name} onChange={e=>change({name:e.target.value})}/></label><label>Alamat<textarea maxLength={500} value={draft.address} onChange={e=>change({address:e.target.value})}/></label>{picker('logo','Logo toko')}{picker('qris','QRIS statis')}<small>PNG atau JPEG, maksimal 5 MiB. Hanya owner dapat mengganti QRIS. Gambar disimpan tanpa kompresi ulang.</small><label>Lebar kertas<select value={draft.paper_mm} onChange={e=>change({paper_mm:Number(e.target.value)})}><option value={58}>58 mm</option><option value={80}>80 mm</option></select></label>{editable && <button className={css.save}>{busy?'Menyimpan…':'Simpan profil'}</button>}</fieldset>{!editable && <p>Anda dapat melihat profil dan menguji cetak.</p>}<p role="status">{status}</p></form><section className={css.preview}><h2>Pratinjau struk</h2><Receipt sample previewLogo={logo} data={{id:'CONTOH',at:'2026-01-01T05:00:00Z',store:{...draft,paper_mm:draft.paper_mm===80?80:58},lines:[{name:'Barang contoh',sku:'A01',qty:2,price:100000}],subtotal:200000,discount:20000,total:180000,method:'cash',received:200000}}/><small>Pilih kertas {draft.paper_mm} mm dan skala 100% di dialog cetak.</small></section>{qris && <section><h2>QRIS statis</h2><img src={qris} alt="QRIS toko" className="w-48"/></section>}</div>;
 }

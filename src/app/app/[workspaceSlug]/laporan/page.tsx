@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PostingForm from './PostingForm';
 import { AlertCircle, BarChart3 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { scopeFor, type Scope } from '@/lib/catalog';
@@ -9,6 +10,7 @@ type Account = { id: string; name: string; category: string | null; is_cash_bank
 type Line = { account_id: string; debit: number | null; credit: number | null };
 type Journal = {
   id: string;
+  is_reversal: boolean;
   journal_no: string;
   txn_date: string;
   memo: string | null;
@@ -16,10 +18,11 @@ type Journal = {
 };
 
 const rupiah = (value: number) => 'Rp ' + Math.round(value).toLocaleString('id-ID');
-const iso = (date: Date) => date.toISOString().slice(0, 10);
+const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 
 export default function LaporanPage({ params }: { params: { workspaceSlug: string } }) {
   const now = useMemo(() => new Date(), []);
+  const [summary,setSummary] = useState<{ omzet:number; hpp:number; gross:number; expenses:number; net:number; cash:number; sales:number; refunds:number } | null>(null);
   const [scope, setScope] = useState<Scope | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [journals, setJournals] = useState<Journal[]>([]);
@@ -28,38 +31,48 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const revision = useRef(0);
   const load = useCallback(async () => {
+    const version = ++revision.current;
     setLoading(true);
     setError('');
     try {
-      const next = scope ?? (await scopeFor(params.workspaceSlug));
-      if (!scope) setScope(next);
-      const [accountList, journalList] = await Promise.all([
+      const next = await scopeFor(params.workspaceSlug);
+      if (version !== revision.current) return;
+      setScope(next);
+      if (!from || !to || from > to) throw Error('Periksa rentang tanggal.');
+      const [profit, accountList, journalList] = await Promise.all([
+        supabase.rpc('report_profit', {p_workspace:next.id,p_from:from,p_to:to}).single<NonNullable<typeof summary>>(),
         supabase.from('coa_accounts').select('id,name,category,is_cash_bank').eq('workspace_id', next.id),
         supabase
           .from('journals')
-          .select('id,journal_no,txn_date,memo,journal_lines(account_id,debit,credit)')
+          .select('id,is_reversal,journal_no,txn_date,memo,journal_lines(account_id,debit,credit)')
           .eq('workspace_id', next.id)
           .eq('status', 'posted')
           .eq('source_type', 'pos_sale')
           .gte('txn_date', from)
           .lte('txn_date', to)
           .order('txn_date', { ascending: false })
-          .limit(500),
+          .order('created_at', {ascending:false}).order('id').limit(50),
       ]);
+      if (version !== revision.current) return;
       if (accountList.error) throw Error('Akun COA tidak dapat dimuat.');
       if (journalList.error) throw Error('Jurnal penjualan tidak dapat dimuat.');
+      if (profit.error || !profit.data) throw Error('Ringkasan laba tidak dapat dimuat.');
+      setSummary(profit.data);
       setAccounts((accountList.data ?? []) as Account[]);
       setJournals((journalList.data ?? []) as unknown as Journal[]);
     } catch (e) {
+      if (version !== revision.current) return;
       setError(e instanceof Error ? e.message : 'Laporan tidak dapat dimuat.');
     } finally {
-      setLoading(false);
+      if (version === revision.current) setLoading(false);
     }
-  }, [params.workspaceSlug, scope, from, to]);
+  }, [params.workspaceSlug, from, to]);
 
   useEffect(() => {
     void load();
+    return () => { revision.current++; };
   }, [load]);
 
   const byId = useMemo(() => {
@@ -67,32 +80,6 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
     for (const account of accounts) map.set(account.id, account);
     return map;
   }, [accounts]);
-
-  const summary = useMemo(() => {
-    let omzet = 0;
-    let hpp = 0;
-    let cash = 0;
-    for (const journal of journals) {
-      for (const line of journal.journal_lines ?? []) {
-        const account = byId.get(line.account_id);
-        if (!account) continue;
-        if (account.category === 'revenue') omzet += Number(line.credit ?? 0) - Number(line.debit ?? 0);
-        if (account.category === 'expense') hpp += Number(line.debit ?? 0) - Number(line.credit ?? 0);
-        if (account.category === 'asset' && account.is_cash_bank && (journal.memo ?? '').startsWith('POS cash')) {
-          cash += Number(line.debit ?? 0);
-        }
-      }
-    }
-    const gross = omzet - hpp;
-    return {
-      omzet,
-      hpp,
-      gross,
-      cash,
-      count: journals.length,
-      margin: omzet > 0 ? ((gross / omzet) * 100).toFixed(1).replace('.', ',') + '%' : '-',
-    };
-  }, [journals, byId]);
 
   function journalTotal(journal: Journal) {
     return (journal.journal_lines ?? []).reduce((sum, line) => {
@@ -105,10 +92,13 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
     <div className="mx-auto max-w-6xl space-y-5">
       <header>
         <p className="text-sm font-medium text-sky-800">Laporan / {params.workspaceSlug}</p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Laporan penjualan</h1>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Penjualan dan laba bersih</h1>
         <p className="mt-1 text-sm text-slate-700">
-          Dihitung dari jurnal kasir yang berstatus posted. Transaksi tunai, transfer, dan QRIS ikut terhitung.
+          Retur mengurangi omzet dan HPP. Pembelian menambah persediaan; biayanya baru masuk HPP saat barang terjual.
         </p>
+        {scope?.slug === params.workspaceSlug && ['admin','owner'].includes(scope.role) && <nav className="mt-2 flex flex-wrap gap-4">
+          <a className="py-3 underline" href="#pembelian">Catat pembelian stok</a><a className="py-3 underline" href="#beban">Catat beban operasional</a>
+        </nav>}
       </header>
 
       <div className="mumtaz-card flex flex-wrap items-end gap-3 p-4">
@@ -141,8 +131,10 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         <p role="status" className="mumtaz-card p-8 text-center text-sm font-medium text-slate-700">
           Menghitung laporan dari jurnal...
         </p>
-      ) : (
+      ) : error || !summary ? null : (
         <>
+          <section className="mumtaz-card p-4"><h2 className="font-bold">Laba bersih operasional</h2><p className="text-3xl font-bold">{rupiah(summary.net)}</p>
+            <p>Laba kotor {rupiah(summary.gross)} dikurangi beban operasional {rupiah(summary.expenses)}.</p></section>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="mumtaz-card p-4">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Omzet</p>
@@ -155,12 +147,12 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
             <div className="mumtaz-card p-4">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Laba kotor</p>
               <p className="mt-1 text-xl font-bold text-pink-800">{rupiah(summary.gross)}</p>
-              <p className="text-xs text-slate-600">Margin {summary.margin}</p>
+
             </div>
             <div className="mumtaz-card p-4">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Transaksi</p>
-              <p className="mt-1 text-xl font-bold text-slate-900">{summary.count.toLocaleString('id-ID')}</p>
-              <p className="text-xs text-slate-600">Masuk kas tunai {rupiah(summary.cash)}</p>
+              <p className="mt-1 text-xl font-bold text-slate-900">{summary.sales.toLocaleString('id-ID')}</p>
+              <p className="text-xs text-slate-600">{summary.refunds} retur. Kas tunai neto {rupiah(summary.cash)}</p>
             </div>
           </div>
 
@@ -189,7 +181,7 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
                     <tr key={journal.id} className="hover:bg-pink-50/40">
                       <td className="p-3 text-slate-700">{journal.txn_date}</td>
                       <td className="p-3 font-mono text-xs text-slate-600">{journal.journal_no}</td>
-                      <td className="p-3 text-slate-800">{journal.memo || '-'}</td>
+                      <td className="p-3 text-slate-800">{journal.is_reversal ? 'Retur: ' : ''}{journal.memo || '-'}</td>
                       <td className="p-3 text-right font-semibold text-slate-900">{rupiah(journalTotal(journal))}</td>
                     </tr>
                   ))}
@@ -197,13 +189,16 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
               </table>
             </div>
           )}
-          {journals.length > 50 && (
+          {Number(summary.sales) + Number(summary.refunds) > 50 && (
             <p className="text-xs text-slate-600">
-              Menampilkan 50 transaksi terbaru dari {journals.length} transaksi pada rentang ini.
+              Menampilkan 50 transaksi terbaru dari {Number(summary.sales) + Number(summary.refunds)} transaksi pada rentang ini.
             </p>
           )}
         </>
       )}
+      {scope?.slug === params.workspaceSlug && ['admin','owner'].includes(scope.role) && <div key={scope.id} className="grid items-start gap-4 md:grid-cols-2">
+        <PostingForm purchase workspace={scope.id} onPosted={load} /><PostingForm purchase={false} workspace={scope.id} onPosted={load} />
+      </div>}
     </div>
   );
 }

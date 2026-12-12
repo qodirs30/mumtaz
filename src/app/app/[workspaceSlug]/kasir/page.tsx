@@ -8,7 +8,6 @@ import {
   CameraOff,
   Minus,
   Plus,
-  Printer,
   QrCode,
   Search,
   ShoppingCart,
@@ -33,7 +32,10 @@ type Product = {
 
 type Line = { product: Product; qty: number };
 type Store = { name: string; address: string; paper_mm: number; qris_path: string | null };
-type Paid = { lines: Line[]; subtotal: number; discount: number; total: number; method: 'cash' | 'qrish'; at: string; received: number };
+import Receipt from './receipt/Receipt';
+import {snapshot,type ReceiptData} from './receipt/model';
+import {remember,attemptSlot,type Attempt} from './receipt/attempt';
+import Link from 'next/link';
 type Shift = {
   id: string;
   shift_code: string;
@@ -42,7 +44,7 @@ type Shift = {
   opening_cash: number;
   status: string;
 };
-type Account = { id: string; category: string | null; is_cash_bank: boolean | null };
+type Account = { id: string; code: string; category: string | null; is_cash_bank: boolean | null };
 
 const rupiah = (value: number) => 'Rp ' + value.toLocaleString('id-ID');
 const digits = (value: string) => Math.round(Number(value.replace(/[^0-9]/g, '')) || 0);
@@ -53,9 +55,6 @@ function explain(message: string) {
   if (/Invalid checkout accounts/i.test(message)) return 'Akun COA belum lengkap. Jalankan sql 10_coa_seed.sql di Supabase.';
   if (/Checkout not permitted|identity mismatch/i.test(message)) return 'Akun ini tidak punya izin melakukan pembayaran.';
   if (/duplicate cart line/i.test(message)) return 'Ada barang ganda di keranjang. Kosongkan lalu susun ulang.';
-  if (/Could not find the function.*pos_checkout_atomic|p_discount/i.test(message)) {
-    return 'Fitur diskon butuh migrasi 12_pos_discount.sql di Supabase.';
-  }
   return 'Pembayaran gagal: ' + message;
 }
 
@@ -160,11 +159,13 @@ function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: 
   );
 }
 
-export default function KasirPage({ params }: { params: { workspaceSlug: string } }) {
+function KasirPage({ params }: { params: { workspaceSlug: string } }) {
   const [scope, setScope] = useState<Scope | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [store, setStore] = useState<Store | null>(null);
+  const [identity,setIdentity]=useState('');
+  const [pending,setPending]=useState<Attempt|null>(null);
+  const submitting=useRef(false);
   const [qris, setQris] = useState('');
   const [shift, setShift] = useState<Shift | null>(null);
   const [email, setEmail] = useState('');
@@ -178,7 +179,7 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
   const [cash, setCash] = useState('');
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState('');
-  const [paid, setPaid] = useState<Paid | null>(null);
+  const [paid, setPaid] = useState<ReceiptData | null>(null);
   const [scanning, setScanning] = useState(false);
 
   const [openingCash, setOpeningCash] = useState('');
@@ -197,7 +198,7 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
       const [items, profile, accountList, openShift, session] = await Promise.all([
         catalogItems(next.id),
         supabase.from('store_profiles').select('name,address,paper_mm,qris_path').eq('workspace_id', next.id).maybeSingle<Store>(),
-        supabase.from('coa_accounts').select('id,category,is_cash_bank').eq('workspace_id', next.id).eq('is_active', true),
+        supabase.from('coa_accounts').select('id,code,category,is_cash_bank').eq('workspace_id', next.id).eq('is_active', true),
         supabase
           .from('pos_shifts')
           .select('id,shift_code,cashier_name,opened_at,opening_cash,status')
@@ -208,11 +209,15 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
       ]);
       if (items.error) throw Error('Katalog tidak dapat dimuat.');
       setProducts((items.data ?? []) as Product[]);
+      if (accountList.error) throw Error('Akun COA tidak dapat dimuat.');
       setAccounts((accountList.data ?? []) as Account[]);
       setEmail(session.data.user?.email ?? '');
       setShift(openShift.data ?? null);
       const data = profile.data ?? null;
-      setStore(data);
+      if (!session.data.user) throw Error('Sesi berakhir.');
+      setIdentity(session.data.user.id);
+      const saved=sessionStorage.getItem(attemptSlot(session.data.user.id,next.id));
+      setPending(saved===null?null:JSON.parse(saved));
       if (data?.qris_path) {
         const signed = await supabase.storage.from('store-profile').createSignedUrl(data.qris_path, 3600);
         setQris(signed.data?.signedUrl ?? '');
@@ -231,7 +236,9 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
   }, [load]);
 
   const canSell = scope ? ['owner', 'admin', 'cashier'].includes(scope.role) : false;
-  const cashAccount = accounts.find((account) => account.category === 'asset' && account.is_cash_bank);
+  const cashAccount = accounts.find((account) => account.code === '1-1000' && account.category === 'asset' && account.is_cash_bank);
+
+  const postingReady=!!cashAccount && accounts.some(a=>a.category==='revenue') && accounts.some(a=>a.category==='asset'&&!a.is_cash_bank) && accounts.some(a=>a.category==='expense');
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -313,20 +320,21 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
   }
 
   async function cashSalesSince(openedAt: string) {
-    if (!scope || !cashAccount) return 0;
-    const result = await supabase
-      .from('journal_lines')
-      .select('debit, journals!inner(workspace_id,source_type,status,created_at,memo)')
-      .eq('account_id', cashAccount.id)
-      .eq('journals.workspace_id', scope.id)
-      .eq('journals.source_type', 'pos_sale')
-      .eq('journals.status', 'posted')
-      .gte('journals.created_at', openedAt);
-    if (result.error) throw Error('Penjualan tunai shift tidak dapat dihitung.');
-    type Row = { debit: number | null; journals: { memo: string | null } | null };
-    return ((result.data ?? []) as unknown as Row[])
-      .filter((row) => (row.journals?.memo ?? '').startsWith('POS cash'))
-      .reduce((sum, row) => sum + Number(row.debit ?? 0), 0);
+    if (!scope || !cashAccount) throw Error('Akun kas tidak ditemukan.');
+    type Row = {debit:number|null;credit:number|null};
+    let sum=0;
+    for(let offset=0;;offset+=500){
+      const result=await supabase.from('journal_lines')
+        .select('id,debit,credit,journals!inner(workspace_id,source_type,status,created_at,memo)')
+        .eq('account_id',cashAccount.id).eq('journals.workspace_id',scope.id)
+        .eq('journals.source_type','pos_sale').eq('journals.status','posted')
+        .like('journals.memo','POS cash%').gte('journals.created_at',openedAt)
+        .order('id').range(offset,offset+499);
+      if(result.error) throw Error('Penjualan tunai shift tidak dapat dihitung.');
+      const rows:Row[]=result.data??[];
+      sum=rows.reduce((n,row)=>n+Number(row.debit??0)-Number(row.credit??0),sum);
+      if(rows.length<500) return sum;
+    }
   }
 
   async function closeShift() {
@@ -363,64 +371,56 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
   }
 
   async function pay() {
-    if (!scope || cart.length === 0 || paying || !quote) return;
-    if (!shift) {
-      setPayError('Buka shift dulu sebelum menerima pembayaran.');
-      return;
-    }
-    if (method === 'qrish' && !qris) {
-      setPayError('QRIS belum diunggah. Buka Profil lalu unggah gambar QRIS statis.');
-      return;
-    }
-    if (method === 'cash' && received < total) {
-      setPayError('Uang diterima kurang dari total belanja.');
-      return;
-    }
-    setPaying(true);
-    setPayError('');
+    if (!scope || !canSell || submitting.current) return;
+    submitting.current=true;setPaying(true);setPayError('');
     try {
-      const session = await supabase.auth.getUser();
-      const cashier = session.data.user?.id;
-      if (!cashier) throw Error('Sesi berakhir. Masuk kembali.');
-      const revenue = accounts.find((account) => account.category === 'revenue');
-      const inventory = accounts.find((account) => account.category === 'asset' && !account.is_cash_bank);
-      const cogs = accounts.find((account) => account.category === 'expense');
-      if (!cashAccount || !revenue || !inventory || !cogs) throw Error('Invalid checkout accounts');
-      const rpcArgs: Record<string, unknown> = {
-        p_workspace_id: scope.id,
-        p_cashier_id: cashier,
-        p_items: cart.map((line) => ({
-          item_id: line.product.id,
-          qty: line.qty,
-          unit_price: line.product.sell_price,
-        })),
-        p_payment_method: method,
-        p_total_amount: total,
-        p_cash_account_id: cashAccount.id,
-        p_revenue_account_id: revenue.id,
-        p_inventory_account_id: inventory.id,
-        p_cogs_account_id: cogs.id,
-      };
-      if (quote.discount > 0) rpcArgs.p_discount = quote.discount;
-      const result = await supabase.rpc('pos_checkout_atomic', rpcArgs);
-      if (result.error) throw Error(result.error.message || 'Pembayaran ditolak.');
-      setPaid({
-        lines: cart,
-        subtotal: result.data?.subtotal ?? subtotal,
-        discount: result.data?.discount ?? quote.discount,
-        total: result.data?.total ?? total,
-        method,
-        received: method === 'cash' ? received : total,
-        at: new Date().toLocaleString('id-ID'),
-      });
-      setCart([]);
-      setCash('');
-      void load();
-    } catch (e) {
-      setPayError(e instanceof Error ? explain(e.message) : 'Pembayaran gagal.');
-    } finally {
-      setPaying(false);
-    }
+      const cashier=(await supabase.auth.getUser()).data.user?.id;
+      if(!cashier || cashier!==identity) throw Error('Sesi berubah. Muat ulang kasir.');
+      const slot=attemptSlot(cashier,scope.id);
+      let attempt=pending;
+      if (!attempt) {
+        if (!cart.length || !quote || !shift) throw Error('Periksa keranjang dan shift.');
+        if (method==='qrish' && !qris) throw Error('QRIS belum diunggah.');
+        if (method==='cash' && received<total) throw Error('Uang diterima kurang dari total belanja.');
+        const revenue = accounts.find((account) => account.code === '4-1000' && account.category === 'revenue');
+        const inventory = accounts.find((account) => account.code === '1-2000' && account.category === 'asset' && !account.is_cash_bank);
+        const cogs = accounts.find((account) => account.code === '5-1000' && account.category === 'expense');
+        if (!cashAccount || !revenue || !inventory || !cogs) throw Error('Invalid checkout accounts');
+        const rpcArgs: Record<string, unknown> = {
+          p_workspace_id: scope.id,
+          p_cashier_id: cashier,
+          p_items: cart.map((line) => ({
+            item_id: line.product.id,
+            qty: line.qty,
+            unit_price: line.product.sell_price,
+          })),
+          p_payment_method: method,
+          p_total_amount: total,
+          p_cash_account_id: cashAccount.id,
+          p_revenue_account_id: revenue.id,
+          p_inventory_account_id: inventory.id,
+          p_cogs_account_id: cogs.id,
+        };
+        rpcArgs.p_discount = quote.discount;
+        rpcArgs.received = method === 'cash' ? received : total;
+        attempt=remember(sessionStorage,slot,rpcArgs);
+        setPending(attempt);
+      }
+      if(attempt.sale.p_cashier_id!==cashier || attempt.sale.p_workspace_id!==scope.id) throw Error('Identitas pembayaran tidak cocok.');
+      const result=await supabase.rpc('pos_pay_v2',{p_workspace_id:scope.id,p_key:attempt.key,p_sale:attempt.sale});
+      if(result.error) {
+        // Explicit database rejection rolled back. Transport failures are ambiguous.
+        if(['P0001','23514','22023','42501'].includes(result.error.code)) {
+          setPending(null);sessionStorage.removeItem(slot);
+        }
+        throw Error(result.error.message);
+      }
+      const confirmed=snapshot.safeParse(result.data);
+      if(!confirmed.success) throw Error('Struk belum terkonfirmasi. Periksa riwayat atau coba lagi dengan kunci yang sama.');
+      sessionStorage.removeItem(slot);setPending(null);setPaid(confirmed.data);
+      setCart([]);setCash('');void load();
+    } catch(e) {setPayError(e instanceof Error?explain(e.message):'Status pembayaran belum terkonfirmasi.');}
+    finally {submitting.current=false;setPaying(false);}
   }
 
   if (loading) {
@@ -445,8 +445,6 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
     );
   }
 
-  const printRule = '@media print { @page { size: ' + (store?.paper_mm ?? 58) + 'mm auto; margin: 3mm } }';
-
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -454,6 +452,7 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
           <p className="text-sm font-medium text-sky-800">Kasir / {params.workspaceSlug}</p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Kasir</h1>
         </div>
+        <Link className="underline" href={`/app/${params.workspaceSlug}/kasir/riwayat`}>Riwayat struk dan retur</Link>
         {!canSell && (
           <p className="rounded-xl border border-pink-200 bg-pink-50 px-3.5 py-2 text-sm font-semibold text-pink-900">
             Peran akun ini hanya bisa melihat katalog.
@@ -461,6 +460,8 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
         )}
       </header>
 
+      {pending && <section className="mumtaz-card p-4"><h2>Pembayaran menunggu konfirmasi</h2><p>{rupiah(Number(pending.sale.p_total_amount))} · {String(pending.sale.p_payment_method)}</p><p>Jangan buat pembayaran baru. Coba lagi untuk mendapatkan struk yang sama.</p><button className="mumtaz-btn-primary" disabled={paying} onClick={pay}>Periksa pembayaran</button>{payError && <p role="alert">{payError}</p>}</section>}
+      <fieldset disabled={paying || !!pending} className="space-y-5 min-w-0">
       {shift ? (
         <div className="mumtaz-card flex flex-wrap items-center justify-between gap-3 border-sky-300 bg-sky-50/70 p-4">
           <p className="text-sm text-slate-800">
@@ -743,11 +744,12 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
               <button
                 type="button"
                 onClick={pay}
-                disabled={!quote || cart.length === 0 || paying || !canSell || !shift}
+                disabled={!postingReady || !quote || cart.length === 0 || paying || !canSell || !shift}
                 className="mumtaz-btn-pink w-full py-3 text-base"
               >
                 {paying ? 'Memproses...' : quote ? 'Bayar ' + rupiah(total) : 'Bayar'}
               </button>
+              {!postingReady && <p role="alert">Akun COA untuk penjualan belum lengkap.</p>}
               {!shift && canSell && (
                 <p className="text-center text-xs font-medium text-slate-600">
                   Tombol bayar aktif setelah shift dibuka.
@@ -756,53 +758,11 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
             </div>
           </div>
 
-          {paid && (
-            <div className="mumtaz-card space-y-3 p-4">
-              <style>{printRule}</style>
-              <h2 className="text-base font-bold text-slate-900">Pembayaran berhasil</h2>
-              <div className="print-area rounded-xl border border-sky-200 bg-white p-4 text-slate-900">
-                <p className="text-center text-sm font-bold">{store?.name || 'Toko'}</p>
-                {store?.address && <p className="text-center text-xs">{store.address}</p>}
-                <p className="mt-2 text-center text-xs">{paid.at}</p>
-                <hr className="my-2 border-dashed border-slate-400" />
-                <ul className="space-y-1 text-xs">
-                  {paid.lines.map((line) => (
-                    <li key={line.product.id} className="flex justify-between gap-2">
-                      <span>
-                        {line.qty} x {line.product.name}
-                      </span>
-                      <span>{rupiah(line.product.sell_price * line.qty)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <hr className="my-2 border-dashed border-slate-400" />
-                <p className="flex justify-between text-xs"><span>Subtotal</span><span>{rupiah(paid.subtotal)}</span></p>
-                <p className="flex justify-between text-xs"><span>Diskon</span><span>−{rupiah(paid.discount)}</span></p>
-                <p className="flex justify-between text-sm font-bold">
-                  <span>Total</span>
-                  <span>{rupiah(paid.total)}</span>
-                </p>
-                <p className="flex justify-between text-xs">
-                  <span>{paid.method === 'cash' ? 'Tunai' : 'QRIS'}</span>
-                  <span>{rupiah(paid.received)}</span>
-                </p>
-                {paid.method === 'cash' && (
-                  <p className="flex justify-between text-xs">
-                    <span>Kembali</span>
-                    <span>{rupiah(paid.received - paid.total)}</span>
-                  </p>
-                )}
-                <p className="mt-2 text-center text-xs">Terima kasih sudah berbelanja</p>
-              </div>
-              <button type="button" onClick={() => window.print()} className="mumtaz-btn-primary w-full">
-                <Printer size={16} aria-hidden="true" />
-                <span>Cetak struk</span>
-              </button>
-            </div>
-          )}
         </section>
       </div>
 
+      </fieldset>
+      {paid && <section className="mumtaz-card p-4"><h2>Pembayaran berhasil</h2><Receipt data={paid}/></section>}
       {scanning && (
         <Scanner
           onClose={() => setScanning(false)}
@@ -831,7 +791,7 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
             </div>
             <p className="text-sm text-slate-700">
               Hitung uang fisik di laci, lalu masukkan jumlahnya. Kas seharusnya dihitung dari kas awal
-              ditambah penjualan tunai selama shift.
+              ditambah penjualan tunai dan dikurangi retur tunai selama shift.
             </p>
             <label className="block text-sm font-semibold text-slate-800">
               Uang fisik dihitung
@@ -862,3 +822,5 @@ export default function KasirPage({ params }: { params: { workspaceSlug: string 
     </div>
   );
 }
+
+export default function Page({params}:{params:{workspaceSlug:string}}) {return <KasirPage key={params.workspaceSlug} params={params}/>;}
