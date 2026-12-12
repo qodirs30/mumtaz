@@ -11,6 +11,7 @@ type Line = { account_id: string; debit: number | null; credit: number | null };
 type Journal = {
   id: string;
   is_reversal: boolean;
+  source_id: string | null;
   journal_no: string;
   txn_date: string;
   memo: string | null;
@@ -46,7 +47,7 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         supabase.from('coa_accounts').select('id,name,category,is_cash_bank').eq('workspace_id', next.id),
         supabase
           .from('journals')
-          .select('id,is_reversal,journal_no,txn_date,memo,journal_lines(account_id,debit,credit)')
+          .select('id,source_id,is_reversal,journal_no,txn_date,memo,journal_lines(account_id,debit,credit)')
           .eq('workspace_id', next.id)
           .eq('status', 'posted')
           .eq('source_type', 'pos_sale')
@@ -180,7 +181,7 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
                   {journals.slice(0, 50).map((journal) => (
                     <tr key={journal.id} className="hover:bg-pink-50/40">
                       <td className="p-3 text-slate-700">{journal.txn_date}</td>
-                      <td className="p-3 font-mono text-xs text-slate-600">{journal.journal_no}</td>
+                      <td className="p-3 font-mono text-xs text-slate-600">{journal.journal_no}<a className="block underline" href={`/app/${params.workspaceSlug}/kasir/riwayat?receipt=${journal.is_reversal?journal.source_id:journal.id}`}>Lihat struk</a></td>
                       <td className="p-3 text-slate-800">{journal.is_reversal ? 'Retur: ' : ''}{journal.memo || '-'}</td>
                       <td className="p-3 text-right font-semibold text-slate-900">{rupiah(journalTotal(journal))}</td>
                     </tr>

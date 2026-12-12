@@ -46,7 +46,7 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
     <aside className="store-nav">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2.5">
-          <img src="/brand/icon-192.png" alt="" width={36} height={36} className="shrink-0 rounded-md" />
+          <img src="/brand/gold-192.png" alt="" width={36} height={36} className="shrink-0 rounded-md" />
           <strong className="wordmark">Mumtaz</strong>
         </span>
         <button type="button" ref={toggle} aria-controls="workspace-menu" aria-expanded={open}
