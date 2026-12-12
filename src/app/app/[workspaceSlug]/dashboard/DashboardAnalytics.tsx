@@ -142,24 +142,25 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto min-w-0 max-w-6xl space-y-4 [overflow-wrap:anywhere] sm:space-y-6">
+      <header className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-medium text-sky-800">Analisa penjualan / {workspaceSlug}</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Dashboard</h1>
+          <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Dashboard</h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-sky-200 bg-white p-1" role="group" aria-label="Rentang analisa">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="grid grid-cols-4 rounded-xl border border-sky-200 bg-white p-1" role="group" aria-label="Rentang analisa">
             {RANGES.map((r) => (
               <button
                 key={r.key}
                 type="button"
+                aria-pressed={range === r.key}
                 onClick={() => setRange(r.key)}
                 className={
                   range === r.key
-                    ? 'min-h-10 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white'
-                    : 'min-h-10 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-sky-50'
+                    ? 'min-h-11 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white'
+                    : 'min-h-11 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-sky-50'
                 }
               >
                 {r.label}
@@ -192,23 +193,23 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
         </div>
       ) : (
         <>
-          <section aria-label="Ringkasan performa" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="mumtaz-card p-5">
+          <section aria-label="Ringkasan performa" className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            <div className="mumtaz-card min-w-0 p-4 sm:p-5">
               <p className="text-xs font-semibold text-slate-600">Omzet penjualan</p>
-              <p className="mt-1.5 text-2xl font-extrabold text-slate-900">{rupiah(stats.omzet)}</p>
+              <p className="mt-1.5 text-xl sm:text-2xl font-extrabold text-slate-900">{rupiah(stats.omzet)}</p>
               <p className="mt-1 text-xs text-slate-600">{range} hari terakhir</p>
             </div>
-            <div className="mumtaz-card p-5">
+            <div className="mumtaz-card min-w-0 p-4 sm:p-5">
               <p className="text-xs font-semibold text-slate-600">Laba kotor</p>
-              <p className="mt-1.5 text-2xl font-extrabold text-sky-800">{rupiah(stats.grossProfit)}</p>
+              <p className="mt-1.5 text-xl sm:text-2xl font-extrabold text-sky-800">{rupiah(stats.grossProfit)}</p>
               <p className="mt-1 text-xs text-slate-600">Margin rata-rata: {stats.marginLabel}</p>
             </div>
-            <div className="mumtaz-card p-5">
+            <div className="mumtaz-card min-w-0 p-4 sm:p-5">
               <p className="text-xs font-semibold text-slate-600">Transaksi tercatat</p>
-              <p className="mt-1.5 text-2xl font-extrabold text-slate-900">{stats.txnCount} nota</p>
+              <p className="mt-1.5 text-xl sm:text-2xl font-extrabold text-slate-900">{stats.txnCount} nota</p>
               <p className="mt-1 text-xs text-slate-600">Rata-rata {rupiah(stats.avgTicket)} / nota</p>
             </div>
-            <div className="mumtaz-card bg-gradient-to-br from-sky-50 to-pink-50 p-5">
+            <div className="mumtaz-card bg-gradient-to-br from-sky-50 to-pink-50 p-4 sm:p-5">
               <p className="text-xs font-semibold text-slate-600">Tanggal paling laris</p>
               <p className="mt-1.5 text-xl font-extrabold text-pink-700">
                 {stats.bestDay ? stats.bestDay.label : 'Belum ada'}
@@ -219,8 +220,8 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
             </div>
           </section>
 
-          <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-            <section className="mumtaz-card p-5 sm:p-6 space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <section className="mumtaz-card min-w-0 p-4 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">Tren omzet harian</h2>
@@ -242,9 +243,9 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
                   Belum ada transaksi kasir di periode ini. Grafik harian akan muncul otomatis setelah ada penjualan.
                 </div>
               ) : (
-                <div className="overflow-x-auto pb-2">
-                  <div className="flex h-48 min-w-[460px] items-end gap-1.5 border-b border-slate-200 pt-4">
-                    {chartDays.map((day) => {
+                <div className="pb-2">
+                  <div className="grid h-36 grid-flow-col auto-cols-fr items-end gap-px sm:h-48 sm:gap-1 border-b border-slate-200 pt-4">
+                    {chartDays.map((day, index) => {
                       const heightPct = day.omzet > 0 ? Math.max(8, Math.round((day.omzet / maxDailyOmzet) * 100)) : 2;
                       const isPeak = stats.bestDay?.date === day.date && day.omzet > 0;
                       return (
@@ -262,8 +263,8 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
                               }
                             />
                           </div>
-                          <span className="text-[10px] font-medium text-slate-500 whitespace-nowrap">
-                            {chartDays.length <= 14 || Number(day.date.slice(8, 10)) % 5 === 1 || isPeak
+                          <span className="h-4 text-[10px] font-medium text-slate-500 whitespace-nowrap">
+                            {chartDays.length <= 14 || index % 5 === 2
                               ? day.date.slice(8, 10)
                               : ''}
                           </span>
@@ -275,7 +276,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
               )}
             </section>
 
-            <section className="mumtaz-card p-5 sm:p-6 space-y-4">
+            <section className="mumtaz-card min-w-0 p-4 sm:p-6 space-y-4">
               <div className="flex items-center gap-2">
                 <CalendarDays size={18} className="text-sky-700" aria-hidden="true" />
                 <h2 className="text-base font-bold text-slate-900">Hari &amp; bulan ramai vs sepi</h2>
@@ -315,8 +316,8 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
             </section>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <section className="mumtaz-card p-5 sm:p-6 space-y-3">
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+            <section className="mumtaz-card min-w-0 p-4 sm:p-6 space-y-3">
               <h2 className="text-base font-bold text-slate-900">Omzet per hari (Senin – Minggu)</h2>
               <div className="space-y-2.5">
                 {stats.weekdays.map((wd) => {
@@ -336,7 +337,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
               </div>
             </section>
 
-            <section className="mumtaz-card p-5 sm:p-6 space-y-3">
+            <section className="mumtaz-card min-w-0 p-4 sm:p-6 space-y-3">
               <h2 className="text-base font-bold text-slate-900">Rekap per bulan</h2>
               {stats.monthly.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-sky-200 bg-sky-50/40 p-6 text-center text-sm text-slate-600">
@@ -363,8 +364,8 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
             </section>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <section className="mumtaz-card p-5 sm:p-6 space-y-3">
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+            <section className="mumtaz-card min-w-0 p-4 sm:p-6 space-y-3">
               <div className="flex items-center gap-2">
                 <Flame size={18} className="text-pink-600" aria-hidden="true" />
                 <h2 className="text-base font-bold text-slate-900">Produk paling laris</h2>
@@ -397,7 +398,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
               )}
             </section>
 
-            <section className="mumtaz-card p-5 sm:p-6 space-y-3">
+            <section className="mumtaz-card min-w-0 p-4 sm:p-6 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <TrendingDown size={18} className="text-sky-700" aria-hidden="true" />
