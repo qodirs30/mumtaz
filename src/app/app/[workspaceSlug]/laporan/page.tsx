@@ -32,6 +32,10 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [receipts,setReceipts] = useState(new Set<string>());
+  const [loadedKey,setLoadedKey] = useState('');
+  const [exporting,setExporting] = useState(false);
+  const filterKey = JSON.stringify([params.workspaceSlug,from,to]);
   const revision = useRef(0);
   const load = useCallback(async () => {
     const version = ++revision.current;
@@ -45,7 +49,10 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
       const [profit, accountList, journalList] = await Promise.all([
         supabase.rpc('report_profit', {p_workspace:next.id,p_from:from,p_to:to}).single<NonNullable<typeof summary>>(),
         supabase.from('coa_accounts').select('id,name,category,is_cash_bank').eq('workspace_id', next.id),
-        supabase
+        (async () => {
+          const data:Journal[]=[];
+          while(version === revision.current) {
+            const page=await supabase
           .from('journals')
           .select('id,source_id,is_reversal,journal_no,txn_date,memo,journal_lines(account_id,debit,credit)')
           .eq('workspace_id', next.id)
@@ -54,15 +61,30 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
           .gte('txn_date', from)
           .lte('txn_date', to)
           .order('txn_date', { ascending: false })
-          .order('created_at', {ascending:false}).order('id').limit(50),
+          .order('created_at', {ascending:false}).order('id').range(data.length,data.length+249);
+            if(page.error) throw Error('Jurnal penjualan tidak dapat dimuat.');
+            if(!page.data.length) break;
+            data.push(...page.data);
+          }
+          return data;
+        })(),
       ]);
       if (version !== revision.current) return;
       if (accountList.error) throw Error('Akun COA tidak dapat dimuat.');
-      if (journalList.error) throw Error('Jurnal penjualan tidak dapat dimuat.');
+      const ids = Array.from(new Set(journalList.map(j => j.is_reversal ? j.source_id : j.id).filter((id): id is string => !!id)));
+      const found=new Set<string>();
+      for(let offset=0;offset<ids.length;offset+=100){
+        const result=await supabase.from('pos_receipts').select('id').eq('workspace_id',next.id).in('id',ids.slice(offset,offset+100));
+        if(version!==revision.current)return;
+        if(result.error)throw Error('Status struk tidak dapat dimuat.');
+        result.data.forEach(r=>found.add(r.id));
+      }
+      setReceipts(found);
+      setLoadedKey(JSON.stringify([params.workspaceSlug,from,to]));
       if (profit.error || !profit.data) throw Error('Ringkasan laba tidak dapat dimuat.');
       setSummary(profit.data);
       setAccounts((accountList.data ?? []) as Account[]);
-      setJournals((journalList.data ?? []) as unknown as Journal[]);
+      setJournals(journalList);
     } catch (e) {
       if (version !== revision.current) return;
       setError(e instanceof Error ? e.message : 'Laporan tidak dapat dimuat.');
@@ -87,6 +109,48 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
       const account = byId.get(line.account_id);
       return account?.category === 'revenue' ? sum + Number(line.credit ?? 0) - Number(line.debit ?? 0) : sum;
     }, 0);
+  }
+
+  async function download() {
+    if (!summary || loadedKey !== filterKey || exporting) return;
+    const version = revision.current;
+    setExporting(true);
+    try {
+      const {salesWorkbook} = await import('@/lib/salesWorkbook');
+      const rows = journals.map(j => {
+        let hpp = 0, cash = 0;
+        for (const line of j.journal_lines) {
+          const account = byId.get(line.account_id);
+          if (!account) throw Error('Akun jurnal tidak ditemukan.');
+          const net = Number(line.debit) - Number(line.credit);
+          if (account.category === 'expense') hpp += net;
+          if (account.is_cash_bank && j.memo?.startsWith('POS cash /')) cash += net;
+        }
+        return {...j, omzet:journalTotal(j), hpp, cash};
+      });
+      const bytes = await salesWorkbook(params.workspaceSlug,from,to,summary,rows);
+      if (version !== revision.current) return;
+      const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      const a = document.createElement('a'); a.href = url; a.download = `Penjualan-${params.workspaceSlug}-${from}-${to}.xlsx`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url),60000);
+    } catch(e) { if (version === revision.current) setError(e instanceof Error ? e.message : 'Ekspor gagal.'); }
+    finally { setExporting(false); }
+  }
+
+  function printJournal(j:Journal) {
+    const win = window.open('', '_blank');
+    if (!win) { setError('Izinkan jendela cetak lalu coba lagi.'); return; }
+    win.opener = null;
+    win.document.title = `Ringkasan jurnal ${j.journal_no}`;
+    const heading = win.document.createElement('h1');
+    heading.textContent = 'Ringkasan jurnal (bukan struk asli)';
+    win.document.body.appendChild(heading);
+    const lines = [params.workspaceSlug, 'Struk asli tidak tersimpan. Rincian barang, harga satuan, dan uang diterima tidak tersedia.',
+      `${j.txn_date} · ${j.journal_no} · ${j.is_reversal?'Retur':'Penjualan'}`, j.memo,
+      ...j.journal_lines.map(l => `${byId.get(l.account_id)?.name ?? l.account_id}: debit ${rupiah(Number(l.debit))}, kredit ${rupiah(Number(l.credit))}`),
+      `Omzet neto: ${rupiah(journalTotal(j))}`];
+    for (const text of lines) if (text) { const el = win.document.createElement('p'); el.textContent = text; win.document.body.appendChild(el); }
+    win.focus(); win.print();
   }
 
   return (
@@ -114,6 +178,7 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         <button type="button" className="mumtaz-btn-primary" onClick={() => void load()}>
           Muat ulang
         </button>
+        <button className="min-h-11 underline" disabled={loading||!!error||!summary||loadedKey!==filterKey||exporting} onClick={()=>void download()}>{exporting?'Menyiapkan Excel…':'Unduh Excel (.xlsx)'}</button>
       </div>
 
       {error && (
@@ -178,10 +243,10 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-sky-100">
-                  {journals.slice(0, 50).map((journal) => (
+                  {journals.map((journal) => (
                     <tr key={journal.id} className="hover:bg-pink-50/40">
                       <td className="p-3 text-slate-700">{journal.txn_date}</td>
-                      <td className="p-3 font-mono text-xs text-slate-600">{journal.journal_no}<a className="block underline" href={`/app/${params.workspaceSlug}/kasir/riwayat?receipt=${journal.is_reversal?journal.source_id:journal.id}`}>Lihat struk</a></td>
+                      <td className="p-3 font-mono text-xs text-slate-600">{journal.journal_no}{receipts.has((journal.is_reversal?journal.source_id:journal.id)??'') ? <a className="block py-3 underline" href={`/app/${params.workspaceSlug}/kasir/riwayat?receipt=${journal.is_reversal?journal.source_id:journal.id}`}>Struk asli: cetak ulang, revisi atau retur</a> : <><span className="block">Tanpa struk asli</span><button className="min-h-11 underline" onClick={()=>printJournal(journal)}>Cetak ringkasan jurnal</button></>}</td>
                       <td className="p-3 text-slate-800">{journal.is_reversal ? 'Retur: ' : ''}{journal.memo || '-'}</td>
                       <td className="p-3 text-right font-semibold text-slate-900">{rupiah(journalTotal(journal))}</td>
                     </tr>
@@ -190,11 +255,7 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
               </table>
             </div>
           )}
-          {Number(summary.sales) + Number(summary.refunds) > 50 && (
-            <p className="text-xs text-slate-600">
-              Menampilkan 50 transaksi terbaru dari {Number(summary.sales) + Number(summary.refunds)} transaksi pada rentang ini.
-            </p>
-          )}
+
         </>
       )}
       {scope?.slug === params.workspaceSlug && ['admin','owner'].includes(scope.role) && <div key={scope.id} className="grid items-start gap-4 md:grid-cols-2">
