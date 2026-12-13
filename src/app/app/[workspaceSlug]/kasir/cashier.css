@@ -1,0 +1,9 @@
+.pos-desk,.pos-work,.pos-catalog {display:grid;gap:1rem;min-width:0}
+.pos-panes {min-width:0}
+.pos-products {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.6rem}
+.pos-link {display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.5rem .85rem;border:1px solid currentColor;border-radius:.6rem;font-weight:650;cursor:pointer}
+.pos-tabs {display:flex;position:sticky;top:0;z-index:2;gap:.5rem;background:white;padding:.4rem 0}
+.pos-order {display:flex;flex-direction:column;min-width:0;min-height:0}
+.pos-footer {padding:1rem;background:white;border-top:1px solid #cbd5e1}
+@media(max-width:1023px){.pos-desk[data-pane='order'] .pos-catalog,.pos-desk[data-pane='catalog'] .pos-order {display:none}}
+@media(min-width:1024px){.pos-tabs{display:none}.pos-panes{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:1rem;height:clamp(23rem,calc(100dvh - 14rem),60rem)}.pos-catalog{display:block;overflow:auto}.pos-products{margin-top:.7rem}.pos-details{overflow:auto;flex:1;min-height:0}.pos-footer{flex:none}}

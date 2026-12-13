@@ -1,31 +1,110 @@
 'use client';
-import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
-import {supabase} from '@/lib/supabase/client';
 import {scopeFor,type Scope} from '@/lib/catalog';
-import RevisionForm from './RevisionForm';
+import {supabase} from '@/lib/supabase/client';
+import {money} from '../receipt/model';
 import Receipt from '../receipt/Receipt';
-import {snapshot,money} from '../receipt/model';
+import RevisionForm from './RevisionForm';
+import {salesPage,receiptFor,type Sale} from './history';
+import {journalRevenue,type Journal} from './journal';
 
-type Row={id:string;at:string;receipt:unknown;returned_at:string|null;replaces:string|null;replaced_by:string|null;return_reason:string|null};
-function History({slug,target}:{slug:string;target:string}) {
-  const [scope,setScope]=useState<Scope|null>(null),[rows,setRows]=useState<Row[]>([]),[selected,select]=useState(target);
-  const [page,setPage]=useState(0),[refresh,reload]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState('');
-  const [reason,setReason]=useState(''),[busy,setBusy]=useState(false),lock=useRef(false);
-  useEffect(()=>{let active=true;setLoading(true);setError('');setRows([]);setReason('');
-    async function load(){try{const s=await scopeFor(slug);let query=supabase.from('pos_receipts').select('id,at,receipt,returned_at,replaces,replaced_by,return_reason').eq('workspace_id',s.id);if(target)query=query.eq('id',target);const result=await query.order('at',{ascending:false}).order('id',{ascending:false}).range(page*20,page*20+20);
-      if(result.error)throw result.error;if(active){setRows(result.data as Row[]);setScope(s);}
-    }catch(e){if(active)setError((e as Error).message);}finally{if(active)setLoading(false);}}
-    void load();return()=>{active=false;};},[slug,page,refresh,target]);
-  const row=rows.slice(0,20).find(r=>r.id===selected), parsed=snapshot.safeParse(row?.receipt);
-  const eligible=scope && ['owner','admin'].includes(scope.role) && row && !row.returned_at && parsed.success && parsed.data.id===row.id;
-  async function refund(){if(!eligible||lock.current||!reason.trim()||!window.confirm(`Retur penuh ${money(parsed.data.total)} untuk ${row.id}?`))return;
-    lock.current=true;setBusy(true);setError('');try{const result=await supabase.rpc('pos_return_v2',{p_workspace_id:scope.id,p_receipt_id:row.id,p_reason:reason.trim()});if(result.error)throw result.error;reload(i=>i+1);
-    }catch(e){setError('Retur belum terkonfirmasi. Muat ulang riwayat: '+(e as Error).message);}finally{lock.current=false;setBusy(false);}}
-  return <main className="space-y-4"><Link className="underline" href={`/app/${slug}/kasir`}>Kembali ke kasir</Link><h1 className="text-2xl font-bold">Riwayat struk</h1><p>Hanya transaksi dengan struk tersimpan yang dapat dicetak ulang.</p>
-    {error && <p role="alert">{error}</p>}<button className="underline" disabled={busy||loading} onClick={()=>reload(i=>i+1)}>Muat ulang</button>
-    {loading?<p role="status">Memuat struk…</p>:<><ul>{rows.slice(0,20).map(r=><li key={r.id}><button className="min-h-11 underline" disabled={busy} onClick={()=>{select(r.id);setReason('');}}>{new Date(r.at).toLocaleString('id-ID')} · {r.id}{r.returned_at?' · Diretur':''}</button></li>)}</ul>{!rows.length&&!error&&<p>Tidak ada struk tersimpan.</p>}<div className="flex gap-3"><button disabled={busy||page===0} onClick={()=>setPage(i=>i-1)}>Sebelumnya</button><button disabled={busy||rows.length<=20} onClick={()=>setPage(i=>i+1)}>Berikutnya</button></div></>}
-    {row && (parsed.success && parsed.data.id===row.id ? <section className="mumtaz-card p-4"><Receipt key={row.id} data={parsed.data}/>{row.replaces && <a className="block underline" href={`?receipt=${row.replaces}`}>Lihat struk asal · {row.replaces}</a>}{row.replaced_by && <a className="block underline" href={`?receipt=${row.replaced_by}`}>Lihat struk pengganti · {row.replaced_by}</a>}{row.return_reason && <p>Alasan: {row.return_reason}</p>}{eligible && <RevisionForm key={row.id} data={parsed.data} workspace={scope.id} done={id=>window.location.assign(`?receipt=${id}`)}/>} {row.returned_at && <p>Diretur: {new Date(row.returned_at).toLocaleString('id-ID')}</p>}{eligible && <div className="mt-4 space-y-2"><label>Alasan retur penuh<input className="mumtaz-input" value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label><button className="mumtaz-btn-pink" disabled={busy||!reason.trim()} onClick={refund}>Retur penuh · {money(parsed.data.total)}</button></div>}</section>:<p role="alert">Snapshot struk tidak lengkap. Cetak ulang dan retur tidak tersedia.</p>)}
-  </main>;
+const action = 'inline-flex min-h-11 items-center rounded px-2 underline underline-offset-4 hover:bg-sky-100 active:bg-sky-200 disabled:no-underline disabled:opacity-50 disabled:cursor-not-allowed';
+type Panel = 'print'|'edit'|'cancel';
+
+function printJournal(j:Journal, slug:string) {
+  const win = window.open('','_blank');
+  if (!win) return false;
+  win.opener = null;
+  win.document.title = `Ringkasan jurnal ${j.journal_no}`;
+  const title = win.document.createElement('h1');
+  title.textContent = 'Ringkasan jurnal (bukan struk asli)';
+  win.document.body.append(title);
+  for (const text of [slug, `${j.journal_no} · ${j.txn_date}`, j.memo,
+    ...j.journal_lines.map(l=>`${l.coa_accounts?.name || l.account_id}: debit ${money(l.debit)}, kredit ${money(l.credit)}`),
+    'Rincian barang dan uang diterima tidak tersedia.']) {
+    if (!text) continue;
+    const line = win.document.createElement('p'); line.textContent = text; win.document.body.append(line);
+  }
+  win.print(); return true;
 }
-export default function Page({params,searchParams}:{params:{workspaceSlug:string};searchParams:{receipt?:string}}){const target=searchParams.receipt||'';return <History key={params.workspaceSlug+target} slug={params.workspaceSlug} target={target}/>;}
+
+function History({slug,target}:{slug:string;target:string}) {
+  const [page,setPage] = useState(0), [refresh,reload] = useState(0);
+  const [loaded,setLoaded] = useState<{scope:Scope;rows:Sale[];more:boolean}|null>(null);
+  const [error,setError] = useState(''), [reason,setReason] = useState('');
+  const [selected,select] = useState({id:target,panel:'print' as Panel});
+  const [busy,setBusy] = useState(false), lock = useRef(false);
+  useEffect(()=>{
+    let active = true;
+    setLoaded(null); setError(''); setReason('');
+    async function load() {
+      try {
+        const scope = await scopeFor(slug);
+        const data = await salesPage(scope.id,page,target);
+        if (active) setLoaded({scope,...data});
+      } catch(e) {if (active) setError((e as Error).message);}
+    }
+    void load(); return ()=>{active=false;};
+  },[slug,page,target,refresh]);
+
+  function open(id:string,panel:Panel) {
+    select({id:selected.id===id && selected.panel===panel?'':id,panel}); setReason('');
+  }
+  async function cancel(sale:Sale) {
+    const data = receiptFor(sale.stored);
+    if (!data || !loaded || !['owner','admin'].includes(loaded.scope.role) || sale.stored.returned_at || sale.stored.replaced_by || !reason.trim() || lock.current) return;
+    if (!window.confirm(`Batalkan ${sale.journal.journal_no} dengan retur penuh ${money(data.total)}?`)) return;
+    lock.current=true; setBusy(true);
+    try {
+      const result = await supabase.rpc('pos_return_v2',{p_workspace_id:loaded.scope.id,p_receipt_id:data.id,p_reason:reason.trim()});
+      if (result.error) throw result.error;
+      setLoaded(null); reload(i=>i+1);
+    } catch {setLoaded(null); setError('Pembatalan belum terkonfirmasi. Muat ulang sebelum mencoba lagi.');}
+    finally {lock.current=false; setBusy(false);}
+  }
+  return <div className="space-y-4">
+    <a className={action} href={`/app/${slug}/kasir`}>Kembali ke kasir</a>
+    <header className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Riwayat transaksi</h1>
+      <button className={action} disabled={busy||(!loaded&&!error)} onClick={()=>reload(i=>i+1)}>Muat ulang</button></header>
+    {target && <a className={action} href={`/app/${slug}/kasir/riwayat`}>Semua transaksi</a>}
+    {error && <p role="alert">{error}</p>}
+    {!loaded&&!error && <p role="status">Memuat transaksi…</p>}
+    {loaded && <><ul className="divide-y divide-slate-300 rounded-xl border border-slate-300 bg-white text-slate-900">{loaded.rows.map(sale=>{
+      const {journal:j,stored} = sale, data = receiptFor(stored);
+      const total = data?.total ?? journalRevenue(j.journal_lines);
+      const eligible = data && !stored.returned_at && !stored.replaced_by && ['admin','owner'].includes(loaded.scope.role);
+      const panel = selected.id===j.id ? selected.panel : null;
+      const toggle = (key:Panel,label:string) => <button className={action} disabled={busy} aria-expanded={panel===key} onClick={()=>open(j.id,key)}>{label}</button>;
+      return <li key={j.id} className="p-3 sm:p-4 [overflow-wrap:anywhere]">
+        <div className="flex flex-wrap justify-between gap-x-6"><div><h2 className="font-semibold">{j.journal_no}</h2>
+          <p className="text-sm">{stored ? new Date(stored.at).toLocaleString('id-ID') : j.txn_date}{data && ` · ${data.method==='cash'?'Tunai':'QRIS'}`}</p>
+          {data?.customer_name?.trim() && <p>Pelanggan: {data.customer_name}</p>}</div>
+          <strong className="tabular-nums">{total===null?'Omzet tidak tersedia':money(total)}</strong></div>
+        {stored?.returned_at && <p>Diretur penuh · {new Date(stored.returned_at).toLocaleString('id-ID')}</p>}
+        {stored?.return_reason && <p>Alasan: {stored.return_reason}</p>}
+        <div className="flex flex-wrap items-center gap-x-2">
+          {data ? toggle('print','Cetak ulang') : null}
+          {eligible && <>{toggle('edit','Edit transaksi')}{toggle('cancel','Batalkan transaksi')}</>}
+          {stored?.replaces && <a className={action} href={`?receipt=${stored.replaces}`}>Lihat struk asal</a>}
+          {stored?.replaced_by && <a className={action} href={`?receipt=${stored.replaced_by}`}>Lihat struk pengganti</a>}
+        </div>
+        {!data && <><p className="text-sm">{stored?'Struk tidak lengkap.':'Tanpa struk asli.'} Hanya data jurnal tersedia. Rincian barang, cetak struk, edit, dan pembatalan tidak tersedia.</p>
+          <button className={action} onClick={()=>{if(!printJournal(j,slug))setError('Izinkan jendela cetak lalu coba lagi.');}}>Cetak ringkasan jurnal</button></>}
+        {panel==='print' && data && <Receipt data={data}/>}
+        {panel==='edit' && eligible && <RevisionForm data={data} workspace={loaded.scope.id} done={id=>window.location.assign(`?receipt=${id}`)}/>}
+        {panel==='cancel' && eligible && <form className="space-y-2" onSubmit={e=>{e.preventDefault();void cancel(sale);}}>
+          <p>Seluruh penjualan akan dibalik. Struk asli tetap tersimpan.</p>
+          <label className="block">Alasan pembatalan<input required disabled={busy} className="mumtaz-input" value={reason} onChange={e=>setReason(e.target.value)}/></label>
+          <button className="primary" disabled={busy||!reason.trim()}>Retur penuh · {money(data.total)}</button></form>}
+      </li>;
+    })}</ul>
+      {!loaded.rows.length && <p>{target?'Transaksi tidak ditemukan di workspace ini.':'Belum ada transaksi penjualan.'}</p>}
+      {!target && <nav aria-label="Halaman transaksi" className="flex flex-wrap items-center gap-3"><button className={action} disabled={busy||page===0} onClick={()=>setPage(i=>i-1)}>Sebelumnya</button>
+        <span>Halaman {page+1}</span><button className={action} disabled={busy||!loaded.more} onClick={()=>setPage(i=>i+1)}>Berikutnya</button></nav>}
+    </>}
+  </div>;
+}
+export default function Page({params,searchParams}:{params:{workspaceSlug:string};searchParams:{receipt?:string}}) {
+  const target=searchParams.receipt||'';
+  return <History key={params.workspaceSlug+target} slug={params.workspaceSlug} target={target}/>;
+}

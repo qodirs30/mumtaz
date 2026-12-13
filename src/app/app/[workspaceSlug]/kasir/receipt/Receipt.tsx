@@ -9,7 +9,8 @@ export function Ticket({data:r,logo,sample=false}:{data:ReceiptData;logo?:string
   const row=(label:string,n:number)=><div className={css.row}><span>{label}</span><span>{money(n)}</span></div>;
   return <article className={css.paper} style={{width:`${r.store.paper_mm}mm`}}>
     {logo && <img src={logo} className={css.logo} alt="Logo toko"/>}<strong>{r.store.name}</strong><div>{r.store.address}</div>
-    <hr/>{sample && <b>UJI CETAK · Bukan bukti transaksi</b>}<div>{r.id}</div><div>{new Date(r.at).toLocaleString('id-ID')}</div><hr/>
+    <hr/>{sample && <b>UJI CETAK · Bukan bukti transaksi</b>}<div>{r.id}</div><div>{new Date(r.at).toLocaleString('id-ID')}</div>
+    {r.customer_name && <div>Pelanggan: {r.customer_name}</div>}<hr/>
     {r.lines.map((line,i)=><div className={css.item} key={i}><b>{line.name}</b> {line.sku}{row(`${line.qty} × ${money(line.price)}`,line.qty*line.price)}</div>)}<hr/>
     {row('Subtotal',r.subtotal)}{r.discount>0 && row('Diskon',-r.discount)}<strong>{row('Total',r.total)}</strong>
     {row(r.method==='cash'?'Tunai':'QRIS',r.received)}{r.method==='cash' && row('Kembali',r.received-r.total)}<hr/>Terima kasih sudah berbelanja.
