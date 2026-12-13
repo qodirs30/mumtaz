@@ -1,8 +1,5 @@
 BEGIN;
--- The posting engine still validates catalog prices, accounts, stock and shift.
--- Only the keyed RPC may invoke it on behalf of a cashier.
-REVOKE ALL ON FUNCTION public.pos_checkout_atomic(uuid,uuid,jsonb,text,numeric,uuid,uuid,uuid,uuid,numeric)
- FROM PUBLIC, anon, authenticated, service_role;
+-- Expansion leaves the existing checkout ACL untouched.
 
 CREATE TABLE public.pos_receipts (
  workspace_id uuid NOT NULL REFERENCES public.workspaces,

@@ -28,10 +28,10 @@ DO $$ BEGIN
  IF EXISTS(SELECT id FROM public.pos_receipts) THEN RAISE EXCEPTION 'cross-workspace receipt leaked'; END IF;
 END $$;
 SET LOCAL request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
--- Cashiers cannot return sales; revoked legacy grants must not be inherited via PUBLIC.
+-- Cashiers retain legacy checkout during expansion but cannot return sales.
 DO $$ DECLARE r record; BEGIN
  SELECT id,workspace_id INTO STRICT r FROM public.pos_receipts;
- IF has_function_privilege('authenticated','public.pos_checkout_atomic(uuid,uuid,jsonb,text,numeric,uuid,uuid,uuid,uuid,numeric)','execute') THEN RAISE EXCEPTION 'legacy checkout exposed'; END IF;
+ IF NOT has_function_privilege('authenticated','public.pos_checkout_atomic(uuid,uuid,jsonb,text,numeric,uuid,uuid,uuid,uuid,numeric)','execute') THEN RAISE EXCEPTION 'legacy checkout disabled during expansion'; END IF;
  BEGIN PERFORM public.pos_return_v2(r.workspace_id,r.id,'damaged'); RAISE EXCEPTION 'cashier returned sale';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
