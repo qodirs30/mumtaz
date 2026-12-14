@@ -46,8 +46,8 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
     <aside className="store-nav">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2.5">
-          <img src="/brand/emblem-aliran-emas.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0 object-contain" />
-          <img src="/brand/mumtaz-wordmark.svg" alt="Mumtaz" width={105} height={32} className="h-8 w-auto shrink-0" />
+          <img src="/brand/emblem-aliran-emas.png" alt="" width={40} height={40} className="h-10 w-10 shrink-0 object-contain" />
+          <img src="/brand/mumtaz-wordmark.svg" alt="Mumtaz" width={92} height={28} className="h-7 w-auto shrink-0" />
         </span>
         <button type="button" ref={toggle} aria-controls="workspace-menu" aria-expanded={open}
           onClick={() => setOpen(value => !value)}
