@@ -17,7 +17,10 @@ products=[dict(id=str(i),sku='SKU'+str(i),name='Product '+str(i),sell_price=1200
 accounts=[dict(id=k,code=k,category=c,is_cash_bank=i==0) for i,(k,c) in enumerate([('1-1000','asset'),('4-1000','revenue'),('1-2000','asset'),('5-1000','expense')])]
 with sync_playwright() as pw:
  b=pw.chromium.launch(channel='chrome',headless=True)
- for w,method,named in [(1280,'qrish',True),(390,'cash',False),(390,'qrish',True)]:
+ import sys
+ camera = '--camera' in sys.argv
+ for w,method,named in ([(390,'camera',True)] if camera else [(1280,'qrish',True),(390,'cash',False),(390,'qrish',True)]):
+  if camera: products[-1]['barcode']='55123457'
   receipts=[]; sales=[]; errors=[]
   def route(r):
    u=r.request.url
@@ -32,7 +35,28 @@ with sync_playwright() as pw:
    if k=='pos_pay_v2':
     sale=r.request.post_data_json['p_sale'];sales.append(sale);v=dict(id='sale',at=day,lines=[dict(name='Product 499',sku='SKU499',qty=1,price=12000)],total=12000,subtotal=12000,discount=0,method=sale['p_payment_method'],received=sale['received'],customer_name=sale.get('customer_name'),store=dict(name='Fixture',address=None,paper_mm=58,logo_path=None));receipts.append(dict(id='sale',at=day,receipt=v,returned_at=None))
    r.fulfill(json=v)
-  ctx=b.new_context(viewport={'width':w,'height':844},is_mobile=w<600,has_touch=w<600,service_workers='block');ctx.route('**/*',route);ctx.add_init_script('localStorage.setItem("sb-127-auth-token",'+json.dumps(json.dumps(session))+')');p=ctx.new_page();p.on('pageerror',lambda e:errors.append(str(e)));p.goto(base+'/app/fixture/kasir',timeout=90000);btn=lambda s:p.get_by_role('button',name=s);last=btn(re.compile('^Product 499 '));last.wait_for(timeout=20000);assert p.locator('.pos-products button').count()==500;last.click();
+  ctx=b.new_context(viewport={'width':w,'height':844},is_mobile=w<600,has_touch=w<600,service_workers='block');ctx.route('**/*',route);ctx.add_init_script('localStorage.setItem("sb-127-auth-token",'+json.dumps(json.dumps(session))+')');p=ctx.new_page();p.on('pageerror',lambda e:errors.append(str(e)));p.goto(base+'/app/fixture/kasir',timeout=90000);btn=lambda s:p.get_by_role('button',name=s);last=btn(re.compile('^Product 499 '));last.wait_for(timeout=20000);assert p.locator('.pos-products button').count()==500
+  if camera:
+   p.evaluate('''() => {
+    delete window.BarcodeDetector;
+    const c=document.createElement('canvas'); c.width=360;c.height=180;
+    const g=c.getContext('2d');
+    window.draw=code=>{
+     const L=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+     const bits='101'+[...code.slice(0,4)].map(d=>L[d]).join('')+'01010'+[...code.slice(4)].map(d=>[...L[d]].map(b=>1-b).join('')).join('')+'101';
+     g.fillStyle='white';g.fillRect(0,0,360,180);g.fillStyle='black';[...bits].forEach((b,i)=>{if(b==='1')g.fillRect(40+4*i,20,4,140)});
+    };
+    navigator.mediaDevices.getUserMedia=async()=>{
+     if(window.denied)throw new DOMException('fixture','NotAllowedError');
+     const s=c.captureStream(0);window.track=s.getVideoTracks()[0]; window.frame=code=>{draw(code);track.requestFrame()};frame('12345670');return s;
+    };
+   }''')
+   open_scan=btn('Pindai barcode dengan kamera');close_scan=btn('Tutup pemindai');open_scan.click();close_scan.wait_for();p.get_by_text('Barcode 12345670 tidak ada di katalog.').wait_for(timeout=10000)
+   p.evaluate("frame('55123457')");btn('Pesanan (1)').wait_for();assert p.evaluate("track.readyState==='ended'")
+   open_scan.click();p.get_by_text('Barcode 12345670 tidak ada di katalog.').wait_for();close_scan.click();assert p.evaluate("track.readyState==='ended'")
+   p.evaluate('window.denied=true');open_scan.click();p.get_by_text(re.compile('Izin kamera ditolak')).wait_for();close_scan.click();assert not sales and not errors,(sales,errors)
+   print('PASS kamera mobile: EAN-8 asing dan cocok, tutup, track ended, izin ditolak, tanpa pembayaran');ctx.close();continue
+  last.click();
   if w<600:btn('Pesanan (1)').click();btn('Katalog').click();btn('Pesanan (1)').click()
   name=p.get_by_label('Nama pelanggan');assert name.is_enabled()==named
   if named:name.fill('  Nur Fixture  ')

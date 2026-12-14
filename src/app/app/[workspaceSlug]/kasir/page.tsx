@@ -81,7 +81,7 @@ async function catalogItems(workspaceId: string): Promise<{ data: Product[] | nu
 
 type Detector = new () => { detect(video: HTMLVideoElement): Promise<{ rawValue: string }[]> };
 
-function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: string) => void }) {
+function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: string) => boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const detect = useRef(onDetect);
   detect.current = onDetect;
@@ -94,8 +94,10 @@ function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: 
     async function start() {
       try {
         const Reader = (window as Window & { BarcodeDetector?: Detector }).BarcodeDetector;
-        if (!Reader || !navigator.mediaDevices?.getUserMedia) throw Error();
-        const reader = new Reader();
+        if (!navigator.mediaDevices?.getUserMedia) {
+                  setMessage('Akses kamera tidak tersedia. Gunakan HTTPS atau ketik barcode di kolom cari.');
+                  return;
+                }
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } },
           audio: false,
@@ -108,25 +110,34 @@ function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: 
         if (!element) return;
         element.srcObject = stream;
         await element.play();
+        if (closed) return;
+        const native = Reader ? new Reader() : null;
+        const fallback = native ? null : new (await import('@zxing/library')).BrowserBarcodeReader();
+        if (closed) return;
         setMessage('Arahkan kamera ke barcode.');
         const frame = async () => {
           if (closed) return;
           try {
-            const hits = await reader.detect(element);
+            const code = native ? (await native.detect(element))[0]?.rawValue : fallback?.decode(element).getText();
             if (closed) return;
-            if (hits[0]?.rawValue) {
-              detect.current(hits[0].rawValue);
-              return;
+            if (code) {
+                          if (detect.current(code)) return;
+                          setMessage('Barcode ' + code + ' tidak ada di katalog.');
             }
             timer = setTimeout(frame, 250);
           } catch {
-            setMessage('Barcode tidak terbaca. Coba dekatkan kamera.');
+            if (closed) return;
             timer = setTimeout(frame, 600);
           }
         };
         await frame();
-      } catch {
-        setMessage('Kamera tidak tersedia di browser ini. Ketik barcode di kolom cari.');
+      } catch (error) {
+              stream?.getTracks().forEach(track => track.stop());
+              if (closed) return;
+              const name = error instanceof DOMException ? error.name : '';
+              setMessage(name === 'NotAllowedError' ? 'Izin kamera ditolak. Izinkan kamera di pengaturan browser.' :
+                name === 'NotFoundError' ? 'Kamera tidak ditemukan.' : name === 'NotReadableError' ?
+                'Kamera tidak dapat diakses. Periksa apakah sedang digunakan aplikasi lain.' : 'Pemindai gagal dimulai. Ketik barcode di kolom cari.');
       }
     }
     void start();
@@ -798,9 +809,10 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
           onClose={() => setScanning(false)}
           onDetect={(code) => {
             const hit = products.find((product) => (product.barcode ?? '') === code);
-            setScanning(false);
-            if (hit) add(hit);
-            else setPayError('Barcode ' + code + ' tidak ada di katalog.');
+            if (!hit) return false;
+                        add(hit);
+                        setScanning(false);
+                        return true;
           }}
         />
       )}
