@@ -1,8 +1,30 @@
 
 import React from 'react';
+import type { Viewport } from 'next';
+import { Nunito_Sans, Rubik } from 'next/font/google';
 import './globals.css';
 import { startupScript } from '@/lib/theme.mjs';
 import OfflineManager from '@/components/pwa/OfflineManager';
+
+const rubik = Rubik({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-heading',
+  display: 'swap',
+});
+
+const nunito = Nunito_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-body',
+  display: 'swap',
+});
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
 
 export const metadata = {
   metadataBase: new URL('https://mumtaz-six.vercel.app'),
@@ -19,7 +41,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang="id" className={`${rubik.variable} ${nunito.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: startupScript }} /></head>
       <body className="antialiased">
         <OfflineManager />

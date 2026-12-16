@@ -15,6 +15,14 @@ const items = [
   ['Profil', 'profil', UserRound],
 ] as const;
 
+const bottomTabs = [
+  ['Dashboard', 'dashboard', LayoutDashboard],
+  ['Kasir', 'kasir', Receipt],
+  ['Katalog', 'inventori/katalog', Boxes],
+  ['Laporan', 'laporan', BarChart3],
+  ['Profil', 'profil', UserRound],
+] as const;
+
 export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
   const current = usePathname();
   const base = '/app/' + encodeURIComponent(workspaceSlug);
@@ -152,6 +160,32 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
           </div>
         )}
       </div>
+
+      <nav
+        aria-label="Navigasi cepat mobile"
+        className="mobile-bottom-nav no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+      >
+        {bottomTabs.map(([label, route, Icon]) => {
+          const href = `${base}/${route}`;
+          const active = current === href || (route === 'kasir' && current.startsWith(`${base}/kasir`));
+          return (
+            <Link
+              key={label}
+              href={href}
+              aria-current={active ? 'page' : undefined}
+              className={
+                'flex min-h-[48px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-semibold transition-colors ' +
+                (active
+                  ? 'border border-pink-200 bg-sky-50 font-bold text-slate-950'
+                  : 'text-slate-600 hover:text-slate-900')
+              }
+            >
+              <Icon size={19} strokeWidth={active ? 2.2 : 1.75} aria-hidden="true" />
+              <span>{label}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </aside>
   );
 }

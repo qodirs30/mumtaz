@@ -15,7 +15,7 @@ export default function WorkspaceLayout({
         <div className="no-print store-rail">
           <Sidebar workspaceSlug={params.workspaceSlug} />
         </div>
-        <main className="min-w-0 flex-1 p-4 sm:p-7 lg:p-12">{children}</main>
+        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-7 sm:pb-24 md:pb-10 lg:p-10">{children}</main>
       </div>
     </AuthGate>
   );

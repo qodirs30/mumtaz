@@ -34,6 +34,7 @@ type Line = { product: Product; qty: number };
 type Store = { name: string; address: string; paper_mm: number; qris_path: string | null };
 import Receipt from './receipt/Receipt';
 import {snapshot,type ReceiptData} from './receipt/model';
+import { enqueueOfflineSale, isNetworkError } from '@/lib/offline/sync';
 import {remember,attemptSlot,type Attempt} from './receipt/attempt';
 import Link from 'next/link';
 import './cashier.css';
@@ -180,6 +181,7 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
   const submitting=useRef(false);
   const [qris, setQris] = useState('');
   const [shift, setShift] = useState<Shift | null>(null);
+  const [storeProfile, setStoreProfile] = useState<Store & { social_media?: string | null; logo_path?: string | null } | null>(null);
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -218,7 +220,7 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
       setScope(next);
       const [items, profile, accountList, openShift, session, capability] = await Promise.all([
         catalogItems(next.id),
-        supabase.from('store_profiles').select('name,address,paper_mm,qris_path').eq('workspace_id', next.id).maybeSingle<Store>(),
+        supabase.from('store_profiles').select('name,address,paper_mm,qris_path,logo_path,social_media').eq('workspace_id', next.id).maybeSingle<Store & { social_media?: string | null; logo_path?: string | null }>(),
         supabase.from('coa_accounts').select('id,code,category,is_cash_bank').eq('workspace_id', next.id).eq('is_active', true),
         supabase
           .from('pos_shifts')
@@ -237,18 +239,52 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
       setEmail(session.data.user?.email ?? '');
       setShift(openShift.data ?? null);
       const data = profile.data ?? null;
+      setStoreProfile(data);
       if (!session.data.user) throw Error('Sesi berakhir.');
       setIdentity(session.data.user.id);
       const saved=sessionStorage.getItem(attemptSlot(session.data.user.id,next.id));
       setPending(saved===null?null:JSON.parse(saved));
+      let qrisUrl = '';
       if (data?.qris_path) {
         const signed = await supabase.storage.from('store-profile').createSignedUrl(data.qris_path, 3600);
-        setQris(signed.data?.signedUrl ?? '');
-      } else {
-        setQris('');
+        qrisUrl = signed.data?.signedUrl ?? '';
       }
+      setQris(qrisUrl);
+      try {
+        localStorage.setItem(
+          `mumtaz.kasir.cache.${params.workspaceSlug}`,
+          JSON.stringify({
+            scope: next,
+            products: items.data ?? [],
+            accounts: accountList.data ?? [],
+            email: session.data.user?.email ?? '',
+            identity: session.data.user.id,
+            shift: openShift.data ?? null,
+            storeProfile: data,
+            nameSupported: !capability.error && capability.data === true,
+          })
+        );
+      } catch {}
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Kasir tidak dapat dimuat.');
+      let restored = false;
+      try {
+        const raw = localStorage.getItem(`mumtaz.kasir.cache.${params.workspaceSlug}`);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          setScope(cached.scope ?? null);
+          setProducts(cached.products ?? []);
+          setAccounts(cached.accounts ?? []);
+          setEmail(cached.email ?? '');
+          setIdentity(cached.identity ?? '');
+          setShift(cached.shift ?? null);
+          setStoreProfile(cached.storeProfile ?? null);
+          setNameSupported(Boolean(cached.nameSupported));
+          restored = Boolean(cached.scope && cached.identity);
+        }
+      } catch {}
+      if (!restored) {
+        setError(e instanceof Error ? e.message : 'Kasir tidak dapat dimuat.');
+      }
     } finally {
       setLoading(false);
     }
@@ -400,13 +436,22 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
     if (!scope || !canSell || submitting.current) return;
     submitting.current=true;setPaying(true);setPayError('');
     try {
-      const cashier=(await supabase.auth.getUser()).data.user?.id;
+      const offlineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+      let cashier = identity;
+      if (!offlineNow) {
+        try {
+          const userRes = await supabase.auth.getUser();
+          cashier = userRes.data.user?.id ?? '';
+        } catch (authErr) {
+          if (!isNetworkError(authErr)) throw authErr;
+        }
+      }
       if(!cashier || cashier!==identity) throw Error('Sesi berubah. Muat ulang kasir.');
       const slot=attemptSlot(cashier,scope.id);
       let attempt=pending;
       if (!attempt) {
         if (!cart.length || !quote || !shift) throw Error('Periksa keranjang dan shift.');
-        if (method==='qrish' && !qris) throw Error('QRIS belum diunggah.');
+        if (method==='qrish' && !qris && !offlineNow) throw Error('QRIS belum diunggah.');
         if (method==='cash' && received<total) throw Error('Uang diterima kurang dari total belanja.');
 
         if (!cashAccount || !revenue || !inventory || !cogs) throw Error('Invalid checkout accounts');
@@ -436,8 +481,76 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
       }
       if(attempt.sale.p_cashier_id!==cashier || attempt.sale.p_workspace_id!==scope.id) throw Error('Identitas pembayaran tidak cocok.');
       if (attempt.sale.customer_name && !nameSupported) throw Error('Nama pelanggan belum didukung database. Hubungi admin sebelum melanjutkan pembayaran ini.');
-      const result=await supabase.rpc('pos_pay_v2',{p_workspace_id:scope.id,p_key:attempt.key,p_sale:attempt.sale});
+
+      const saveOffline = () => {
+        const mappedLines = cart.map((line) => ({
+          name: line.product.name,
+          sku: line.product.sku ?? null,
+          qty: line.qty,
+          price: line.product.sell_price,
+        }));
+        if (!mappedLines.length) return;
+        const localReceipt: ReceiptData = {
+          id: 'OFFLINE-' + attempt!.key.slice(0, 6).toUpperCase(),
+          at: new Date().toISOString(),
+          lines: mappedLines as ReceiptData['lines'],
+          subtotal: Number(attempt!.sale.p_total_amount) + Number(attempt!.sale.p_discount ?? 0),
+          discount: Number(attempt!.sale.p_discount ?? 0),
+          total: Number(attempt!.sale.p_total_amount),
+          method: attempt!.sale.p_payment_method === 'qrish' ? 'qrish' : 'cash',
+          received: Number(attempt!.sale.received),
+          customer_name: typeof attempt!.sale.customer_name === 'string' ? attempt!.sale.customer_name : null,
+          store: {
+            name: storeProfile?.name || params.workspaceSlug,
+            address: storeProfile?.address || '',
+            paper_mm: storeProfile?.paper_mm === 80 ? 80 : 58,
+            logo_path: storeProfile?.logo_path ?? null,
+            social_media: storeProfile?.social_media ?? null,
+          },
+        };
+        enqueueOfflineSale({
+          key: attempt!.key,
+          workspaceId: scope.id,
+          sale: attempt!.sale,
+          receipt: localReceipt,
+          createdAt: localReceipt.at,
+        });
+        sessionStorage.removeItem(slot);
+        setPending(null);
+        setPaid(localReceipt);
+        setProducts((prev) =>
+          prev.map((p) => {
+            const sold = cart.find((c) => c.product.id === p.id);
+            if (!sold || p.stock === null) return p;
+            return { ...p, stock: Math.max(0, Number(p.stock) - sold.qty) };
+          })
+        );
+        setCustomerName('');
+        setShowOrder(false);
+        setCart([]);
+        setCash('');
+      };
+
+      if (offlineNow) {
+        saveOffline();
+        return;
+      }
+
+      let result;
+      try {
+        result=await supabase.rpc('pos_pay_v2',{p_workspace_id:scope.id,p_key:attempt.key,p_sale:attempt.sale});
+      } catch (rpcErr) {
+        if (isNetworkError(rpcErr) && cart.length > 0) {
+          saveOffline();
+          return;
+        }
+        throw rpcErr;
+      }
       if(result.error) {
+        if (isNetworkError(result.error) && cart.length > 0) {
+          saveOffline();
+          return;
+        }
         // Explicit database rejection rolled back. Transport failures are ambiguous.
         if(['P0001','23514','22023','42501'].includes(result.error.code)) {
           setPending(null);sessionStorage.removeItem(slot);
