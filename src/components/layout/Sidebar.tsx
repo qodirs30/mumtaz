@@ -51,6 +51,7 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
   const ToggleIcon = open ? X : Menu;
 
   return (
+    <>
     <aside className="store-nav">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2.5">
@@ -160,6 +161,7 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
           </div>
         )}
       </div>
+    </aside>
 
       <nav
         aria-label="Navigasi cepat mobile"
@@ -186,6 +188,6 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
           );
         })}
       </nav>
-    </aside>
+    </>
   );
 }

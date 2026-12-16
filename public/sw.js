@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mumtaz-pos-v2';
+const CACHE_NAME = 'mumtaz-pos-v3';
 const PRECACHE_URLS = [
   '/login',
   '/manifest.webmanifest',
