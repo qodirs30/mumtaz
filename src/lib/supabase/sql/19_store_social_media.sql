@@ -4,6 +4,8 @@ SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.store_profiles
   ADD COLUMN IF NOT EXISTS social_media text;
 
+GRANT UPDATE (social_media) ON public.store_profiles TO authenticated;
+
 -- Keep v2 signature, request equality, customer_name, and include social_media in store snapshot.
 CREATE OR REPLACE FUNCTION public.pos_pay_v2(p_workspace_id uuid, p_key uuid, p_sale jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
