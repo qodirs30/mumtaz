@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { printJournalSummary } from '@/lib/print/printJournal';
 import PostingForm from './PostingForm';
 import { AlertCircle, BarChart3 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
@@ -138,19 +139,15 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
   }
 
   function printJournal(j:Journal) {
-    const win = window.open('', '_blank');
-    if (!win) { setError('Izinkan jendela cetak lalu coba lagi.'); return; }
-    win.opener = null;
-    win.document.title = `Ringkasan jurnal ${j.journal_no}`;
-    const heading = win.document.createElement('h1');
-    heading.textContent = 'Ringkasan jurnal (bukan struk asli)';
-    win.document.body.appendChild(heading);
-    const lines = [params.workspaceSlug, 'Struk asli tidak tersimpan. Rincian barang, harga satuan, dan uang diterima tidak tersedia.',
-      `${j.txn_date} · ${j.journal_no} · ${j.is_reversal?'Retur':'Penjualan'}`, j.memo,
+    const ok = printJournalSummary(`Ringkasan jurnal ${j.journal_no}`, [
+      params.workspaceSlug,
+      'Struk asli tidak tersimpan. Rincian barang, harga satuan, dan uang diterima tidak tersedia.',
+      `${j.txn_date} · ${j.journal_no} · ${j.is_reversal?'Retur':'Penjualan'}`,
+      j.memo || '',
       ...j.journal_lines.map(l => `${byId.get(l.account_id)?.name ?? l.account_id}: debit ${rupiah(Number(l.debit))}, kredit ${rupiah(Number(l.credit))}`),
-      `Omzet neto: ${rupiah(journalTotal(j))}`];
-    for (const text of lines) if (text) { const el = win.document.createElement('p'); el.textContent = text; win.document.body.appendChild(el); }
-    win.focus(); win.print();
+      `Omzet neto: ${rupiah(journalTotal(j))}`,
+    ]);
+    if (!ok) setError('Gagal menyiapkan jendela cetak.');
   }
 
   return (

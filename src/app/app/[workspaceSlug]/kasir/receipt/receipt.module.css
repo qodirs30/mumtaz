@@ -1,2 +1,150 @@
-.paper {margin:auto;max-width:100%;box-sizing:border-box;padding:4mm;background:white;color:black;text-align:center;font:10pt/1.35 monospace;overflow-wrap:anywhere;white-space:pre-wrap}.row {display:flex;justify-content:space-between;gap:2mm;text-align:left}.item {text-align:left;break-inside:avoid}.paper hr {margin:3mm 0;border:0;border-top:1px dashed black}.paper img {display:block;object-fit:contain;margin:2mm auto}.logo {width:18mm;height:18mm}.qris {width:100%;height:auto;image-rendering:pixelated}.print {display:none}
-@media print {@page {margin:0} :global(body):has(>.print)>*:not(.print) {display:none!important}.print,.print * {visibility:visible!important}.print {display:block!important}.print .paper {margin:0;max-width:none}}
+.paper {
+  margin: 0 auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 3.5mm;
+  background: #ffffff;
+  color: #000000;
+  text-align: center;
+  font-family: ui-monospace, 'Courier New', Courier, monospace;
+  font-size: 8.5pt;
+  line-height: 1.32;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.paper[data-paper='58'] {
+  width: 58mm;
+  font-size: 8.5pt;
+}
+
+.paper[data-paper='80'] {
+  width: 80mm;
+  font-size: 9.5pt;
+  padding: 4mm;
+}
+
+.storeName {
+  display: block;
+  font-size: 1.15em;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.address {
+  font-size: 0.92em;
+  margin-top: 0.8mm;
+}
+
+.sample {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 1.2mm;
+}
+
+.meta {
+  font-size: 0.92em;
+  line-height: 1.35;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2mm;
+  text-align: left;
+}
+
+.totalRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2mm;
+  text-align: left;
+  font-weight: 700;
+  font-size: 1.12em;
+  margin: 1mm 0;
+}
+
+.amount {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.item {
+  text-align: left;
+  break-inside: avoid;
+  margin-bottom: 1.5mm;
+}
+
+.item:last-of-type {
+  margin-bottom: 0;
+}
+
+.itemName {
+  font-weight: 700;
+}
+
+.paper hr {
+  margin: 2.5mm 0;
+  border: 0;
+  border-top: 1px dashed #000000;
+}
+
+.paper img {
+  display: block;
+  object-fit: contain;
+  margin: 0 auto 2mm;
+}
+
+.logo {
+  max-height: 14mm;
+  max-width: 34mm;
+  width: auto;
+  height: auto;
+}
+
+.footer {
+  margin-top: 1mm;
+  font-size: 0.92em;
+}
+
+.print {
+  display: none;
+}
+
+@media print {
+  .print {
+    display: block !important;
+  }
+
+  .print .paper {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 1.5mm 1mm;
+    max-width: 100%;
+    color: #000000 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print .paper[data-paper='58'] {
+    width: 48mm;
+    font-size: 8.5pt;
+  }
+
+  .print .paper[data-paper='80'] {
+    width: 72mm;
+    font-size: 9.5pt;
+  }
+
+  .print .logo {
+    filter: grayscale(100%) contrast(170%);
+  }
+}

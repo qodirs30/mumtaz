@@ -7,25 +7,19 @@ import Receipt from '../receipt/Receipt';
 import RevisionForm from './RevisionForm';
 import {salesPage,receiptFor,type Sale} from './history';
 import {journalRevenue,type Journal} from './journal';
+import {printJournalSummary} from '@/lib/print/printJournal';
 
 const action = 'inline-flex min-h-11 items-center rounded px-2 underline underline-offset-4 hover:bg-sky-100 active:bg-sky-200 disabled:no-underline disabled:opacity-50 disabled:cursor-not-allowed';
 type Panel = 'print'|'edit'|'cancel';
 
 function printJournal(j:Journal, slug:string) {
-  const win = window.open('','_blank');
-  if (!win) return false;
-  win.opener = null;
-  win.document.title = `Ringkasan jurnal ${j.journal_no}`;
-  const title = win.document.createElement('h1');
-  title.textContent = 'Ringkasan jurnal (bukan struk asli)';
-  win.document.body.append(title);
-  for (const text of [slug, `${j.journal_no} · ${j.txn_date}`, j.memo,
+  return printJournalSummary(`Ringkasan jurnal ${j.journal_no}`, [
+    slug,
+    `${j.journal_no} · ${j.txn_date}`,
+    j.memo || '',
     ...j.journal_lines.map(l=>`${l.coa_accounts?.name || l.account_id}: debit ${money(l.debit)}, kredit ${money(l.credit)}`),
-    'Rincian barang dan uang diterima tidak tersedia.']) {
-    if (!text) continue;
-    const line = win.document.createElement('p'); line.textContent = text; win.document.body.append(line);
-  }
-  win.print(); return true;
+    'Rincian barang dan uang diterima tidak tersedia.',
+  ]);
 }
 
 function History({slug,target}:{slug:string;target:string}) {
