@@ -79,7 +79,7 @@ async function catalogItems(workspaceId: string): Promise<{ data: Product[] | nu
   return { data: (plain.data ?? []) as Product[], error: plain.error };
 }
 
-type Detector = new () => { detect(video: HTMLVideoElement): Promise<{ rawValue: string }[]> };
+import { createFrameDecoder } from '@/lib/barcode/scanner';
 
 function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: string) => boolean }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -93,7 +93,6 @@ function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: 
     let timer: ReturnType<typeof setTimeout>;
     async function start() {
       try {
-        const Reader = (window as Window & { BarcodeDetector?: Detector }).BarcodeDetector;
         if (!navigator.mediaDevices?.getUserMedia) {
                   setMessage('Akses kamera tidak tersedia. Gunakan HTTPS atau ketik barcode di kolom cari.');
                   return;
@@ -108,26 +107,27 @@ function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: 
         }
         const element = video.current;
         if (!element) return;
+        element.muted = true;
+        element.playsInline = true;
         element.srcObject = stream;
         await element.play();
         if (closed) return;
-        const native = Reader ? new Reader() : null;
-        const fallback = native ? null : new (await import('@zxing/library')).BrowserBarcodeReader();
+        const decode = await createFrameDecoder();
         if (closed) return;
-        setMessage('Arahkan kamera ke barcode.');
+        setMessage('Arahkan kamera ke barcode atau QR.');
         const frame = async () => {
           if (closed) return;
           try {
-            const code = native ? (await native.detect(element))[0]?.rawValue : fallback?.decode(element).getText();
+            const code = await decode(element);
             if (closed) return;
             if (code) {
                           if (detect.current(code)) return;
                           setMessage('Barcode ' + code + ' tidak ada di katalog.');
             }
-            timer = setTimeout(frame, 250);
+            timer = setTimeout(frame, 200);
           } catch {
             if (closed) return;
-            timer = setTimeout(frame, 600);
+            timer = setTimeout(frame, 250);
           }
         };
         await frame();
@@ -162,7 +162,7 @@ function Scanner({ onClose, onDetect }: { onClose: () => void; onDetect: (code: 
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <video ref={video} muted playsInline className="w-full rounded-xl border border-sky-200 bg-slate-900" />
+        <video ref={video} autoPlay muted playsInline className="w-full rounded-xl border border-sky-200 bg-slate-900" />
         <p role="status" className="mt-2 text-xs font-medium text-slate-700">
           {message}
         </p>
