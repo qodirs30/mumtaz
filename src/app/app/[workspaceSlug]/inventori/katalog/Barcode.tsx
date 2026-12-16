@@ -28,17 +28,12 @@ export default function Barcode({ initial }: { initial: string }) {
 
     async function start() {
       try {
-        const Reader = (window as Window & { BarcodeDetector?: Detector }).BarcodeDetector;
-        if (!Reader) {
-          setMessage('Browser ini belum mendukung pindai kamera. Ketik barcode manual.');
-          setActive(false);
-          return;
-        }
         if (!navigator.mediaDevices?.getUserMedia) {
-          setMessage('Kamera tidak tersedia. Ketik barcode manual.');
+          setMessage('Akses kamera tidak tersedia. Gunakan HTTPS atau ketik barcode manual.');
           setActive(false);
           return;
         }
+        setMessage('Mengaktifkan kamera...');
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } },
           audio: false,
@@ -48,35 +43,57 @@ export default function Barcode({ initial }: { initial: string }) {
           return;
         }
         const element = video.current;
-        if (!element) return;
+        if (!element) {
+          stop();
+          return;
+        }
         element.srcObject = stream;
         await element.play();
+        if (closed) {
+          stop();
+          return;
+        }
+        const Reader = (window as Window & { BarcodeDetector?: Detector }).BarcodeDetector;
+        const native = Reader ? new Reader() : null;
+        const fallback = native ? null : new (await import('@zxing/library')).BrowserBarcodeReader();
+        if (closed) {
+          stop();
+          return;
+        }
         setMessage('Arahkan kamera ke barcode.');
-        const reader = new Reader();
         const frame = async () => {
           if (closed) return;
           try {
-            const hits = await reader.detect(element);
+            const code = native
+              ? (await native.detect(element))[0]?.rawValue
+              : fallback?.decode(element).getText();
             if (closed) return;
-            if (hits[0]?.rawValue) {
-              setValue(hits[0].rawValue);
-              setMessage('Barcode terbaca: ' + hits[0].rawValue);
+            if (code) {
+              setValue(code);
+              setMessage('Barcode terbaca: ' + code);
+              stop();
               setActive(false);
               return;
             }
             timer = setTimeout(frame, 250);
           } catch {
+            if (closed) return;
             timer = setTimeout(frame, 600);
           }
         };
         await frame();
       } catch (error) {
+        stop();
         if (closed) return;
-        const name = error instanceof Error ? error.name : '';
+        const name = error instanceof DOMException || error instanceof Error ? error.name : '';
         setMessage(
           name === 'NotAllowedError'
             ? 'Izin kamera ditolak. Izinkan kamera di pengaturan browser, atau ketik barcode manual.'
-            : 'Kamera tidak bisa dibuka. Ketik barcode manual.'
+            : name === 'NotFoundError'
+              ? 'Kamera tidak ditemukan. Ketik barcode manual.'
+              : name === 'NotReadableError'
+                ? 'Kamera tidak dapat diakses. Periksa apakah sedang digunakan aplikasi lain.'
+                : 'Pemindai gagal dimulai. Ketik barcode manual.'
         );
         setActive(false);
       }

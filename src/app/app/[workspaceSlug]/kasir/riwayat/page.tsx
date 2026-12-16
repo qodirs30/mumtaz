@@ -30,22 +30,37 @@ function printJournal(j:Journal, slug:string) {
 
 function History({slug,target}:{slug:string;target:string}) {
   const [page,setPage] = useState(0), [refresh,reload] = useState(0);
+  const [searchInput,setSearchInput] = useState('');
+  const [query,setQuery] = useState('');
+  const [fromDate,setFromDate] = useState('');
+  const [toDate,setToDate] = useState('');
   const [loaded,setLoaded] = useState<{scope:Scope;rows:Sale[];more:boolean}|null>(null);
   const [error,setError] = useState(''), [reason,setReason] = useState('');
   const [selected,select] = useState({id:target,panel:'print' as Panel});
   const [busy,setBusy] = useState(false), lock = useRef(false);
+  useEffect(()=>{
+    const timer = setTimeout(()=>{
+      setQuery(searchInput.trim());
+      setPage(0);
+    }, 300);
+    return ()=>clearTimeout(timer);
+  },[searchInput]);
   useEffect(()=>{
     let active = true;
     setLoaded(null); setError(''); setReason('');
     async function load() {
       try {
         const scope = await scopeFor(slug);
-        const data = await salesPage(scope.id,page,target);
+        const data = await salesPage(scope.id,page,target,{q:query,from:fromDate,to:toDate});
         if (active) setLoaded({scope,...data});
       } catch(e) {if (active) setError((e as Error).message);}
     }
     void load(); return ()=>{active=false;};
-  },[slug,page,target,refresh]);
+  },[slug,page,target,query,fromDate,toDate,refresh]);
+  const hasFilter = Boolean(query || fromDate || toDate);
+  function resetFilters() {
+    setSearchInput(''); setQuery(''); setFromDate(''); setToDate(''); setPage(0);
+  }
 
   function open(id:string,panel:Panel) {
     select({id:selected.id===id && selected.panel===panel?'':id,panel}); setReason('');
@@ -67,6 +82,43 @@ function History({slug,target}:{slug:string;target:string}) {
     <header className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Riwayat transaksi</h1>
       <button className={action} disabled={busy||(!loaded&&!error)} onClick={()=>reload(i=>i+1)}>Muat ulang</button></header>
     {target && <a className={action} href={`/app/${slug}/kasir/riwayat`}>Semua transaksi</a>}
+    {!target && (
+      <div className="mumtaz-card grid gap-3 p-3 sm:grid-cols-3 lg:grid-cols-4">
+        <label className="block space-y-1 sm:col-span-3 lg:col-span-2">
+          <span className="text-xs font-semibold text-slate-700">Cari pelanggan atau no. jurnal</span>
+          <input
+            type="search"
+            className="mumtaz-input"
+            value={searchInput}
+            onChange={e=>setSearchInput(e.target.value)}
+            placeholder="Nama pelanggan atau nomor transaksi..."
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-semibold text-slate-700">Dari tanggal</span>
+          <input
+            type="date"
+            className="mumtaz-input"
+            value={fromDate}
+            onChange={e=>{setFromDate(e.target.value);setPage(0);}}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-semibold text-slate-700">Sampai tanggal</span>
+          <input
+            type="date"
+            className="mumtaz-input"
+            value={toDate}
+            onChange={e=>{setToDate(e.target.value);setPage(0);}}
+          />
+        </label>
+        {hasFilter && (
+          <div className="sm:col-span-3 lg:col-span-4">
+            <button type="button" className={action} onClick={resetFilters}>Reset filter</button>
+          </div>
+        )}
+      </div>
+    )}
     {error && <p role="alert">{error}</p>}
     {!loaded&&!error && <p role="status">Memuat transaksi…</p>}
     {loaded && <><ul className="divide-y divide-slate-300 rounded-xl border border-slate-300 bg-white text-slate-900">{loaded.rows.map(sale=>{
@@ -98,7 +150,7 @@ function History({slug,target}:{slug:string;target:string}) {
           <button className="primary" disabled={busy||!reason.trim()}>Retur penuh · {money(data.total)}</button></form>}
       </li>;
     })}</ul>
-      {!loaded.rows.length && <p>{target?'Transaksi tidak ditemukan di workspace ini.':'Belum ada transaksi penjualan.'}</p>}
+      {!loaded.rows.length && <p>{target?'Transaksi tidak ditemukan di workspace ini.':hasFilter?'Tidak ada transaksi yang cocok dengan filter.':'Belum ada transaksi penjualan.'}</p>}
       {!target && <nav aria-label="Halaman transaksi" className="flex flex-wrap items-center gap-3"><button className={action} disabled={busy||page===0} onClick={()=>setPage(i=>i-1)}>Sebelumnya</button>
         <span>Halaman {page+1}</span><button className={action} disabled={busy||!loaded.more} onClick={()=>setPage(i=>i+1)}>Berikutnya</button></nav>}
     </>}

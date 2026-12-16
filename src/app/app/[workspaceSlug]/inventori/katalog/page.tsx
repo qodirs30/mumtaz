@@ -13,6 +13,7 @@ import {
   type Scope,
 } from '@/lib/catalog';
 import ProductForm from './ProductForm';
+import OpnameModal from './OpnameModal';
 
 const rupiah = (value: number) => 'Rp ' + Math.round(value).toLocaleString('id-ID');
 
@@ -38,6 +39,7 @@ export default function InventoriKatalogPage({ params }: { params: { workspaceSl
   const [notice, setNotice] = useState('');
   const [revision, reload] = useState(0);
   const [editing, setEditing] = useState<{ open: boolean; item: Item | null }>({ open: false, item: null });
+  const [opnameItem, setOpnameItem] = useState<Item | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -243,7 +245,20 @@ export default function InventoriKatalogPage({ params }: { params: { workspaceSl
                   </td>
                   <td className="p-3 text-slate-700">{item.kind === 'service' ? 'Jasa' : 'Barang'}</td>
                   <td className="p-3 text-right font-semibold text-slate-900">
-                    {item.track_stock === false ? '-' : Number(item.stock ?? 0).toLocaleString('id-ID')}
+                    {item.track_stock === false ? (
+                      '-'
+                    ) : canEdit && item.kind === 'goods' && item.is_active ? (
+                      <button
+                        type="button"
+                        onClick={() => setOpnameItem(item)}
+                        title="Sesuaikan stok fisik (Stock Opname)"
+                        className="rounded-md px-2 py-1 text-right font-semibold text-slate-900 underline decoration-sky-400 underline-offset-4 hover:bg-sky-50 hover:text-sky-900"
+                      >
+                        {Number(item.stock ?? 0).toLocaleString('id-ID')}
+                      </button>
+                    ) : (
+                      Number(item.stock ?? 0).toLocaleString('id-ID')
+                    )}
                   </td>
                   <td className="p-3 text-right font-bold text-pink-800">{rupiah(item.sell_price)}</td>
                   <td className="p-3 text-right text-slate-700">{rupiah(item.cost_price)}</td>
@@ -327,6 +342,22 @@ export default function InventoriKatalogPage({ params }: { params: { workspaceSl
               saved={() => {
                 setEditing({ open: false, item: null });
                 setNotice('Barang tersimpan.');
+                refresh();
+              }}
+            />
+          </div>
+        </div>
+      )}
+      {opnameItem && scope && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center">
+          <div className="mumtaz-card my-auto w-full max-w-md p-6 shadow-xl">
+            <OpnameModal
+              workspaceId={scope.id}
+              item={opnameItem}
+              close={() => setOpnameItem(null)}
+              saved={() => {
+                setOpnameItem(null);
+                setNotice('Penyesuaian stok tersimpan.');
                 refresh();
               }}
             />
