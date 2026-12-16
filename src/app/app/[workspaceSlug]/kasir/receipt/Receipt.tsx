@@ -66,6 +66,7 @@ export function Ticket({ data: r, logo, sample = false }: { data: ReceiptData; l
       {row(r.method === 'cash' ? 'Tunai' : 'QRIS', money(r.received))}
       {r.method === 'cash' && row('Kembali', money(r.received - r.total))}
       <hr />
+      {r.store.social_media?.trim() && <div className={css.social}>{r.store.social_media.trim()}</div>}
       <div className={css.footer}>Terima kasih sudah berbelanja.</div>
     </article>
   );

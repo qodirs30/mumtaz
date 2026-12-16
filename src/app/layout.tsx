@@ -2,6 +2,7 @@
 import React from 'react';
 import './globals.css';
 import { startupScript } from '@/lib/theme.mjs';
+import OfflineManager from '@/components/pwa/OfflineManager';
 
 export const metadata = {
   metadataBase: new URL('https://mumtaz-six.vercel.app'),
@@ -21,6 +22,7 @@ export default function RootLayout({
     <html lang="id" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: startupScript }} /></head>
       <body className="antialiased">
+        <OfflineManager />
         {children}
       </body>
     </html>

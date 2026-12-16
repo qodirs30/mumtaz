@@ -20,9 +20,9 @@ function WorkspaceProfile({ slug }: { slug: string }) {
         if (ws.error) throw ws.error;
         if (!ws.data) throw Error('Anda tidak memiliki akses ke toko ini.');
         const { id, role, name } = ws.data;
-        const result = await supabase.from('store_profiles').select('name,address,paper_mm,logo_path,qris_path').eq('workspace_id', id).maybeSingle<Profile>();
+        const result = await supabase.from('store_profiles').select('name,address,paper_mm,logo_path,qris_path,social_media').eq('workspace_id', id).maybeSingle<Profile>();
         if (result.error) throw result.error;
-        const profile = result.data ?? { name, address: '', paper_mm: 58, logo_path: null, qris_path: null };
+        const profile = result.data ?? { name, address: '', paper_mm: 58, logo_path: null, qris_path: null, social_media: '' };
         const download = async (path: string | null) => {
           if (!path) return null;
           const file = await supabase.storage.from('store-profile').download(path);

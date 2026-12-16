@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { printJournalSummary } from '@/lib/print/printJournal';
 import PostingForm from './PostingForm';
-import { AlertCircle, BarChart3 } from 'lucide-react';
+import { AlertCircle, BarChart3, FileSpreadsheet } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { scopeFor, type Scope } from '@/lib/catalog';
 
@@ -175,7 +175,15 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         <button type="button" className="mumtaz-btn-primary" onClick={() => void load()}>
           Muat ulang
         </button>
-        <button className="min-h-11 underline" disabled={loading||!!error||!summary||loadedKey!==filterKey||exporting} onClick={()=>void download()}>{exporting?'Menyiapkan Excel…':'Unduh Excel (.xlsx)'}</button>
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900 shadow-sm transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={loading||!!error||!summary||loadedKey!==filterKey||exporting}
+          onClick={()=>void download()}
+        >
+          <FileSpreadsheet size={16} aria-hidden="true" />
+          <span>{exporting?'Menyiapkan Excel…':'Unduh Excel (.xlsx)'}</span>
+        </button>
       </div>
 
       {error && (

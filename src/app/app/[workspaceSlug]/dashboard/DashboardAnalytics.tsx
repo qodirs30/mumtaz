@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, Receipt, TrendingDown, CalendarDays, Flame, Package } from 'lucide-react';
+import { AlertCircle, Receipt, TrendingDown, CalendarDays, Flame, Package, AlertTriangle } from 'lucide-react';
+import DashboardAIConsult from './DashboardAIConsult';
 import { supabase } from '@/lib/supabase/client';
 import { scopeFor, type Scope } from '@/lib/catalog';
 import {
@@ -92,8 +93,38 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
       setJournals(loadedJournals);
       setMovements(loadedMovements);
       setCatalog((catalogRes.data ?? []) as AnalyticsCatalogItem[]);
+      try {
+        localStorage.setItem(
+          `mumtaz.dash.${workspaceSlug}.${range}`,
+          JSON.stringify({
+            accounts: accountRes.data ?? [],
+            journals: loadedJournals,
+            movements: loadedMovements,
+            catalog: catalogRes.data ?? [],
+          })
+        );
+      } catch {}
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Analisa dashboard gagal dimuat.');
+      let restored = false;
+      try {
+        const cached = localStorage.getItem(`mumtaz.dash.${workspaceSlug}.${range}`);
+        if (cached) {
+          const parsed = JSON.parse(cached) as {
+            accounts: AnalyticsAccount[];
+            journals: AnalyticsJournal[];
+            movements: AnalyticsMovement[];
+            catalog: AnalyticsCatalogItem[];
+          };
+          setAccounts(parsed.accounts ?? []);
+          setJournals(parsed.journals ?? []);
+          setMovements(parsed.movements ?? []);
+          setCatalog(parsed.catalog ?? []);
+          restored = true;
+        }
+      } catch {}
+      if (!restored) {
+        setError(e instanceof Error ? e.message : 'Analisa dashboard gagal dimuat.');
+      }
     } finally {
       setLoading(false);
     }
@@ -438,6 +469,54 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
               )}
             </section>
           </div>
+
+          {(() => {
+            const lowStock = catalog
+              .filter((item) => item.is_active !== false && item.stock !== null && Number(item.stock) <= 5)
+              .sort((a, b) => Number(a.stock ?? 0) - Number(b.stock ?? 0))
+              .slice(0, 8);
+            const rangeLabel = RANGES.find((r) => r.key === range)?.label ?? `${range} hari`;
+            return (
+              <>
+                {lowStock.length > 0 && (
+                  <section className="mumtaz-card min-w-0 space-y-3 p-4 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle size={18} className="text-amber-700" aria-hidden="true" />
+                        <h2 className="text-base font-bold text-slate-900">Perlu restock segera (stok ≤ 5)</h2>
+                      </div>
+                      <Link href={`${base}/inventori/katalog`} className="text-xs font-semibold text-sky-800 hover:underline">
+                        Buka katalog
+                      </Link>
+                    </div>
+                    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      {lowStock.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-slate-900">{item.name}</p>
+                            <p className="font-mono text-[11px] text-slate-500">{item.sku}</p>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 font-bold tabular-nums text-amber-900">
+                            Sisa {Number(item.stock ?? 0)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                <DashboardAIConsult
+                  workspaceSlug={workspaceSlug}
+                  stats={stats}
+                  rangeLabel={rangeLabel}
+                  lowStockNames={lowStock.map((i) => `${i.name} (sisa ${i.stock})`)}
+                />
+              </>
+            );
+          })()}
         </>
       )}
     </div>

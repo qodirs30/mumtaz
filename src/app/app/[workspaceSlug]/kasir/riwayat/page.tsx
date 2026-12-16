@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {ArrowLeft, Ban, ChevronLeft, ChevronRight, Pencil, Printer, RefreshCw, RotateCcw} from 'lucide-react';
 import {scopeFor,type Scope} from '@/lib/catalog';
 import {supabase} from '@/lib/supabase/client';
 import {money} from '../receipt/model';
@@ -9,7 +10,8 @@ import {salesPage,receiptFor,type Sale} from './history';
 import {journalRevenue,type Journal} from './journal';
 import {printJournalSummary} from '@/lib/print/printJournal';
 
-const action = 'inline-flex min-h-11 items-center rounded px-2 underline underline-offset-4 hover:bg-sky-100 active:bg-sky-200 disabled:no-underline disabled:opacity-50 disabled:cursor-not-allowed';
+const btnBase = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-sky-50 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50';
+const btnDanger = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-1.5 text-xs font-semibold text-rose-800 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50';
 type Panel = 'print'|'edit'|'cancel';
 
 function printJournal(j:Journal, slug:string) {
@@ -72,12 +74,23 @@ function History({slug,target}:{slug:string;target:string}) {
     finally {lock.current=false; setBusy(false);}
   }
   return <div className="space-y-4">
-    <a className={action} href={`/app/${slug}/kasir`}>Kembali ke kasir</a>
-    <header className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Riwayat transaksi</h1>
-      <button className={action} disabled={busy||(!loaded&&!error)} onClick={()=>reload(i=>i+1)}>Muat ulang</button></header>
-    {target && <a className={action} href={`/app/${slug}/kasir/riwayat`}>Semua transaksi</a>}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <a className={btnBase} href={`/app/${slug}/kasir`}>
+        <ArrowLeft size={15} aria-hidden="true" />
+        <span>Kembali ke kasir</span>
+      </a>
+      <button type="button" className={btnBase} disabled={busy||(!loaded&&!error)} onClick={()=>reload(i=>i+1)}>
+        <RefreshCw size={14} aria-hidden="true" />
+        <span>Muat ulang</span>
+      </button>
+    </div>
+    <header className="space-y-1">
+      <h1 className="text-2xl font-bold text-slate-900">Riwayat transaksi</h1>
+      <p className="text-sm text-slate-600">Cetak ulang struk, revisi, atau batalkan transaksi yang sudah tercatat.</p>
+    </header>
+    {target && <a className={btnBase} href={`/app/${slug}/kasir/riwayat`}>Semua transaksi</a>}
     {!target && (
-      <div className="mumtaz-card grid gap-3 p-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="mumtaz-card grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
         <label className="block space-y-1 sm:col-span-3 lg:col-span-2">
           <span className="text-xs font-semibold text-slate-700">Cari pelanggan atau no. jurnal</span>
           <input
@@ -108,45 +121,103 @@ function History({slug,target}:{slug:string;target:string}) {
         </label>
         {hasFilter && (
           <div className="sm:col-span-3 lg:col-span-4">
-            <button type="button" className={action} onClick={resetFilters}>Reset filter</button>
+            <button type="button" className={btnBase} onClick={resetFilters}>
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>Reset filter</span>
+            </button>
           </div>
         )}
       </div>
     )}
-    {error && <p role="alert">{error}</p>}
-    {!loaded&&!error && <p role="status">Memuat transaksi…</p>}
-    {loaded && <><ul className="divide-y divide-slate-300 rounded-xl border border-slate-300 bg-white text-slate-900">{loaded.rows.map(sale=>{
+    {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900">{error}</p>}
+    {!loaded&&!error && <p role="status" className="mumtaz-card p-6 text-center text-sm text-slate-600">Memuat transaksi…</p>}
+    {loaded && <><ul className="space-y-3">{loaded.rows.map(sale=>{
       const {journal:j,stored} = sale, data = receiptFor(stored);
       const total = data?.total ?? journalRevenue(j.journal_lines);
       const eligible = data && !stored.returned_at && !stored.replaced_by && ['admin','owner'].includes(loaded.scope.role);
       const panel = selected.id===j.id ? selected.panel : null;
-      const toggle = (key:Panel,label:string) => <button className={action} disabled={busy} aria-expanded={panel===key} onClick={()=>open(j.id,key)}>{label}</button>;
-      return <li key={j.id} className="p-3 sm:p-4 [overflow-wrap:anywhere]">
-        <div className="flex flex-wrap justify-between gap-x-6"><div><h2 className="font-semibold">{j.journal_no}</h2>
-          <p className="text-sm">{stored ? new Date(stored.at).toLocaleString('id-ID') : j.txn_date}{data && ` · ${data.method==='cash'?'Tunai':'QRIS'}`}</p>
-          {data?.customer_name?.trim() && <p>Pelanggan: {data.customer_name}</p>}</div>
-          <strong className="tabular-nums">{total===null?'Omzet tidak tersedia':money(total)}</strong></div>
-        {stored?.returned_at && <p>Diretur penuh · {new Date(stored.returned_at).toLocaleString('id-ID')}</p>}
-        {stored?.return_reason && <p>Alasan: {stored.return_reason}</p>}
-        <div className="flex flex-wrap items-center gap-x-2">
-          {data ? toggle('print','Cetak ulang') : null}
-          {eligible && <>{toggle('edit','Edit transaksi')}{toggle('cancel','Batalkan transaksi')}</>}
-          {stored?.replaces && <a className={action} href={`?receipt=${stored.replaces}`}>Lihat struk asal</a>}
-          {stored?.replaced_by && <a className={action} href={`?receipt=${stored.replaced_by}`}>Lihat struk pengganti</a>}
+      return <li key={j.id} className="mumtaz-card space-y-3 p-4 text-slate-900 [overflow-wrap:anywhere]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-bold text-slate-900">{j.journal_no}</h2>
+              {data && (
+                <span className="inline-flex items-center rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-900">
+                  {data.method==='cash'?'Tunai':'QRIS'}
+                </span>
+              )}
+              {stored?.returned_at && (
+                <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-800">
+                  Diretur penuh
+                </span>
+              )}
+              {!data && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                  Ringkasan jurnal
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-600">{stored ? new Date(stored.at).toLocaleString('id-ID') : j.txn_date}</p>
+            {data?.customer_name?.trim() && <p className="text-sm font-medium text-slate-800">Pelanggan: {data.customer_name}</p>}
+          </div>
+          <strong className="text-lg font-extrabold tabular-nums text-slate-950">{total===null?'Omzet tidak tersedia':money(total)}</strong>
         </div>
-        {!data && <><p className="text-sm">{stored?'Struk tidak lengkap.':'Tanpa struk asli.'} Hanya data jurnal tersedia. Rincian barang, cetak struk, edit, dan pembatalan tidak tersedia.</p>
-          <button className={action} onClick={()=>{if(!printJournal(j,slug))setError('Izinkan jendela cetak lalu coba lagi.');}}>Cetak ringkasan jurnal</button></>}
-        {panel==='print' && data && <Receipt data={data}/>}
-        {panel==='edit' && eligible && <RevisionForm data={data} workspace={loaded.scope.id} done={id=>window.location.assign(`?receipt=${id}`)}/>}
-        {panel==='cancel' && eligible && <form className="space-y-2" onSubmit={e=>{e.preventDefault();void cancel(sale);}}>
-          <p>Seluruh penjualan akan dibalik. Struk asli tetap tersimpan.</p>
-          <label className="block">Alasan pembatalan<input required disabled={busy} className="mumtaz-input" value={reason} onChange={e=>setReason(e.target.value)}/></label>
+        {stored?.returned_at && (
+          <p className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs text-rose-800">
+            Diretur {new Date(stored.returned_at).toLocaleString('id-ID')}{stored.return_reason ? ` · Alasan: ${stored.return_reason}` : ''}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          {data && (
+            <button type="button" className={btnBase} disabled={busy} aria-expanded={panel==='print'} onClick={()=>open(j.id,'print')}>
+              <Printer size={14} aria-hidden="true" />
+              <span>Cetak ulang</span>
+            </button>
+          )}
+          {eligible && (
+            <>
+              <button type="button" className={btnBase} disabled={busy} aria-expanded={panel==='edit'} onClick={()=>open(j.id,'edit')}>
+                <Pencil size={14} aria-hidden="true" />
+                <span>Edit transaksi</span>
+              </button>
+              <button type="button" className={btnDanger} disabled={busy} aria-expanded={panel==='cancel'} onClick={()=>open(j.id,'cancel')}>
+                <Ban size={14} aria-hidden="true" />
+                <span>Batalkan transaksi</span>
+              </button>
+            </>
+          )}
+          {stored?.replaces && <a className={btnBase} href={`?receipt=${stored.replaces}`}>Lihat struk asal</a>}
+          {stored?.replaced_by && <a className={btnBase} href={`?receipt=${stored.replaced_by}`}>Lihat struk pengganti</a>}
+          {!data && (
+            <button type="button" className={btnBase} onClick={()=>{if(!printJournal(j,slug))setError('Gagal menyiapkan jendela cetak.');}}>
+              <Printer size={14} aria-hidden="true" />
+              <span>Cetak ringkasan jurnal</span>
+            </button>
+          )}
+        </div>
+        {!data && <p className="text-xs text-slate-600">{stored?'Struk tidak lengkap.':'Tanpa struk asli.'} Hanya data jurnal tersedia; rincian barang, edit, dan pembatalan tidak tersedia.</p>}
+        {panel==='print' && data && <div className="border-t border-slate-100 pt-3"><Receipt data={data}/></div>}
+        {panel==='edit' && eligible && <div className="border-t border-slate-100 pt-3"><RevisionForm data={data} workspace={loaded.scope.id} done={id=>window.location.assign(`?receipt=${id}`)}/></div>}
+        {panel==='cancel' && eligible && <form className="space-y-2 border-t border-slate-100 pt-3" onSubmit={e=>{e.preventDefault();void cancel(sale);}}>
+          <p className="text-sm text-slate-700">Seluruh penjualan akan dibalik. Struk asli tetap tersimpan.</p>
+          <label className="block space-y-1 text-sm font-medium">Alasan pembatalan<input required disabled={busy} className="mumtaz-input" value={reason} onChange={e=>setReason(e.target.value)}/></label>
           <button className="primary" disabled={busy||!reason.trim()}>Retur penuh · {money(data.total)}</button></form>}
       </li>;
     })}</ul>
-      {!loaded.rows.length && <p>{target?'Transaksi tidak ditemukan di workspace ini.':hasFilter?'Tidak ada transaksi yang cocok dengan filter.':'Belum ada transaksi penjualan.'}</p>}
-      {!target && <nav aria-label="Halaman transaksi" className="flex flex-wrap items-center gap-3"><button className={action} disabled={busy||page===0} onClick={()=>setPage(i=>i-1)}>Sebelumnya</button>
-        <span>Halaman {page+1}</span><button className={action} disabled={busy||!loaded.more} onClick={()=>setPage(i=>i+1)}>Berikutnya</button></nav>}
+      {!loaded.rows.length && <p className="mumtaz-card p-6 text-center text-sm text-slate-600">{target?'Transaksi tidak ditemukan di workspace ini.':hasFilter?'Tidak ada transaksi yang cocok dengan filter.':'Belum ada transaksi penjualan.'}</p>}
+      {!target && (
+        <nav aria-label="Halaman transaksi" className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <button type="button" className={btnBase} disabled={busy||page===0} onClick={()=>setPage(i=>i-1)}>
+            <ChevronLeft size={15} aria-hidden="true" />
+            <span>Sebelumnya</span>
+          </button>
+          <span className="text-sm font-semibold text-slate-700">Halaman {page+1}</span>
+          <button type="button" className={btnBase} disabled={busy||!loaded.more} onClick={()=>setPage(i=>i+1)}>
+            <span>Berikutnya</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+        </nav>
+      )}
     </>}
   </div>;
 }

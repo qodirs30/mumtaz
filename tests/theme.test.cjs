@@ -14,6 +14,8 @@ test('a local selection is restored at startup, with safe defaults', async () =>
   assert.equal(reload(storage), 'pink-sky');
   saveTheme('forest', storage);
   assert.equal(reload(storage), 'forest');
+  saveTheme('gold', storage);
+  assert.equal(reload(storage), 'gold');
   saveTheme('pink-sky', storage);
   assert.equal(reload(storage), 'pink-sky');
   assert.equal(reload({getItem: () => 'unknown'}), 'pink-sky');
