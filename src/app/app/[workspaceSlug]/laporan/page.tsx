@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { printJournalSummary } from '@/lib/print/printJournal';
 import PostingForm from './PostingForm';
-import { AlertCircle, BarChart3, ChevronLeft, ChevronRight, FileSpreadsheet, Search } from 'lucide-react';
+import ExpenseModal, { type ExpenseEntry } from '@/components/expenses/ExpenseModal';
+import { AlertCircle, BarChart3, ChevronLeft, ChevronRight, FileSpreadsheet, Search, Wallet } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { scopeFor, type Scope } from '@/lib/catalog';
 
@@ -35,6 +36,8 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
 
   const [receiptMeta, setReceiptMeta] = useState<Map<string, string | null>>(new Map());
   const [nonOperatingTotal, setNonOperatingTotal] = useState(0);
+  const [expenseEntries, setExpenseEntries] = useState<ExpenseEntry[]>([]);
+  const [expenseOpen, setExpenseOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | 'sale' | 'refund'>('all');
   const [pageIndex, setPageIndex] = useState(0);
@@ -76,12 +79,15 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         })(),
         supabase
           .from('journals')
-          .select('id,journal_lines(debit,credit)')
+          .select('id,txn_date,source_type,memo,journal_lines(debit)')
           .eq('workspace_id', next.id)
           .eq('status', 'posted')
-          .eq('source_type', 'non_operating')
+          .in('source_type', ['expense', 'non_operating'])
           .gte('txn_date', from)
-          .lte('txn_date', to),
+          .lte('txn_date', to)
+          .order('txn_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(300),
       ]);
       if (version !== revision.current) return;
       if (accountList.error) throw Error('Akun COA tidak dapat dimuat.');
@@ -96,11 +102,27 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         );
       }
       setReceiptMeta(found);
-      const nonOpSum = (!nonOpList.error && nonOpList.data)
-        ? nonOpList.data.reduce((sum, j: { journal_lines?: { debit: number | null }[] }) =>
-            sum + (j.journal_lines ?? []).reduce((s, l) => s + Number(l.debit ?? 0), 0), 0)
-        : 0;
-      setNonOperatingTotal(nonOpSum);
+      const parsedExpenses: ExpenseEntry[] = (!nonOpList.error && nonOpList.data ? nonOpList.data : []).map(
+        (j: {
+          id: string;
+          txn_date: string;
+          source_type: string;
+          memo: string | null;
+          journal_lines?: { debit: number | null }[];
+        }) => ({
+          id: j.id,
+          txn_date: j.txn_date,
+          source_type: j.source_type === 'non_operating' ? 'non_operating' : 'expense',
+          memo: j.memo,
+          amount: (j.journal_lines ?? []).reduce((s, l) => s + Number(l.debit ?? 0), 0),
+        })
+      );
+      setExpenseEntries(parsedExpenses);
+      setNonOperatingTotal(
+        parsedExpenses
+          .filter((e) => e.source_type === 'non_operating')
+          .reduce((sum, e) => sum + e.amount, 0)
+      );
       setLoadedKey(JSON.stringify([params.workspaceSlug,from,to]));
       if (profit.error || !profit.data) throw Error('Ringkasan laba tidak dapat dimuat.');
       setSummary(profit.data);
@@ -249,18 +271,40 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         </p>
       ) : error || !summary ? null : (
         <>
-          <section className="mumtaz-card p-4">
-            <h2 className="font-bold">Laba bersih operasional</h2>
-            <p className="text-3xl font-bold">{rupiah(summary.net)}</p>
-            <p className="text-sm text-slate-700">
-              Laba kotor {rupiah(summary.gross)} dikurangi beban operasional {rupiah(summary.expenses)}.
-            </p>
-            {nonOperatingTotal > 0 && (
-              <p className="mt-1 text-xs font-medium text-slate-600">
-                Pengeluaran di luar operasional (pribadi/non-toko) periode ini: {rupiah(nonOperatingTotal)} (dicatat terpisah).
+          <section className="mumtaz-card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <h2 className="font-bold">Laba bersih operasional</h2>
+              <p className="text-3xl font-bold">{rupiah(summary.net)}</p>
+              <p className="text-sm text-slate-700">
+                Laba kotor {rupiah(summary.gross)} dikurangi beban operasional {rupiah(summary.expenses)}.
               </p>
-            )}
+              {nonOperatingTotal > 0 && (
+                <p className="mt-1 text-xs font-medium text-slate-600">
+                  Pengeluaran di luar operasional (pribadi/non-toko) periode ini: {rupiah(nonOperatingTotal)} (dicatat terpisah).
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setExpenseOpen(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              <Wallet size={15} aria-hidden="true" />
+              <span>Lihat &amp; kelola pengeluaran ({expenseEntries.length})</span>
+            </button>
           </section>
+
+          {scope && (
+            <ExpenseModal
+              open={expenseOpen}
+              workspaceId={scope.id}
+              canManage={['owner', 'admin'].includes(scope.role)}
+              periodLabel={`Periode ${from} s.d. ${to}`}
+              entries={expenseEntries}
+              onClose={() => setExpenseOpen(false)}
+              onChanged={() => void load()}
+            />
+          )}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="mumtaz-card p-4">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Omzet</p>

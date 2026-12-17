@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, Receipt, TrendingDown, CalendarDays, Flame, Package, AlertTriangle } from 'lucide-react';
+import { AlertCircle, Receipt, TrendingDown, CalendarDays, Flame, Package, AlertTriangle, Wallet, ChevronRight } from 'lucide-react';
 import DashboardAIConsult from './DashboardAIConsult';
+import ExpenseModal, { type ExpenseEntry } from '@/components/expenses/ExpenseModal';
 import { supabase } from '@/lib/supabase/client';
 import { scopeFor, type Scope } from '@/lib/catalog';
 import {
@@ -39,6 +40,8 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
   const [journals, setJournals] = useState<AnalyticsJournal[]>([]);
   const [movements, setMovements] = useState<AnalyticsMovement[]>([]);
   const [catalog, setCatalog] = useState<AnalyticsCatalogItem[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseEntry[]>([]);
+  const [expenseOpen, setExpenseOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -52,7 +55,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
       const next = scope ?? (await scopeFor(workspaceSlug));
       if (!scope) setScope(next);
 
-      const [accountRes, journalRes, catalogRes] = await Promise.all([
+      const [accountRes, journalRes, catalogRes, expenseRes] = await Promise.all([
         supabase.from('coa_accounts').select('id,category,is_cash_bank').eq('workspace_id', next.id),
         supabase
           .from('journals')
@@ -69,10 +72,37 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
           .select('id,name,sku,sell_price,stock,is_active')
           .eq('workspace_id', next.id)
           .limit(500),
+        supabase
+          .from('journals')
+          .select('id,txn_date,source_type,memo,journal_lines(debit)')
+          .eq('workspace_id', next.id)
+          .eq('status', 'posted')
+          .in('source_type', ['expense', 'non_operating'])
+          .gte('txn_date', from)
+          .lte('txn_date', to)
+          .order('txn_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(300),
       ]);
 
       if (accountRes.error) throw Error('Akun pembukuan tidak dapat dimuat.');
       if (journalRes.error) throw Error('Data penjualan tidak dapat dimuat.');
+
+      const loadedExpenses: ExpenseEntry[] = (!expenseRes.error && expenseRes.data ? expenseRes.data : []).map(
+        (row: {
+          id: string;
+          txn_date: string;
+          source_type: string;
+          memo: string | null;
+          journal_lines?: { debit: number | null }[];
+        }) => ({
+          id: row.id,
+          txn_date: row.txn_date,
+          source_type: row.source_type === 'non_operating' ? 'non_operating' : 'expense',
+          memo: row.memo,
+          amount: (row.journal_lines ?? []).reduce((sum, l) => sum + Number(l.debit ?? 0), 0),
+        })
+      );
 
       const loadedJournals = (journalRes.data ?? []) as unknown as AnalyticsJournal[];
       const journalIds = loadedJournals.map((j) => j.id);
@@ -93,6 +123,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
       setJournals(loadedJournals);
       setMovements(loadedMovements);
       setCatalog((catalogRes.data ?? []) as AnalyticsCatalogItem[]);
+      setExpenses(loadedExpenses);
       try {
         localStorage.setItem(
           `mumtaz.dash.${workspaceSlug}.${range}`,
@@ -101,6 +132,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
             journals: loadedJournals,
             movements: loadedMovements,
             catalog: catalogRes.data ?? [],
+            expenses: loadedExpenses,
           })
         );
       } catch {}
@@ -114,11 +146,13 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
             journals: AnalyticsJournal[];
             movements: AnalyticsMovement[];
             catalog: AnalyticsCatalogItem[];
+            expenses?: ExpenseEntry[];
           };
           setAccounts(parsed.accounts ?? []);
           setJournals(parsed.journals ?? []);
           setMovements(parsed.movements ?? []);
           setCatalog(parsed.catalog ?? []);
+          setExpenses(parsed.expenses ?? []);
           restored = true;
         }
       } catch {}
@@ -224,7 +258,7 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
         </div>
       ) : (
         <>
-          <section aria-label="Ringkasan performa" className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+          <section aria-label="Ringkasan performa" className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 lg:grid-cols-5">
             <div className="mumtaz-card min-w-0 p-4 sm:p-5">
               <p className="text-xs font-semibold text-slate-600">Omzet penjualan</p>
               <p className="mt-1.5 text-xl sm:text-2xl font-extrabold text-slate-900">{rupiah(stats.omzet)}</p>
@@ -235,12 +269,31 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
               <p className="mt-1.5 text-xl sm:text-2xl font-extrabold text-sky-800">{rupiah(stats.grossProfit)}</p>
               <p className="mt-1 text-xs text-slate-600">Margin rata-rata: {stats.marginLabel}</p>
             </div>
+            <button
+              type="button"
+              onClick={() => setExpenseOpen(true)}
+              className="mumtaz-card group min-w-0 p-4 text-left transition-all hover:border-amber-300 hover:shadow-md sm:p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                  <Wallet size={14} className="text-amber-700" aria-hidden="true" />
+                  <span>Pengeluaran</span>
+                </p>
+                <ChevronRight size={15} className="text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-700" aria-hidden="true" />
+              </div>
+              <p className="mt-1.5 text-xl sm:text-2xl font-extrabold text-amber-800">
+                {rupiah(expenses.reduce((sum, e) => sum + e.amount, 0))}
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-600">
+                {expenses.length} catatan · Klik lihat &amp; edit
+              </p>
+            </button>
             <div className="mumtaz-card min-w-0 p-4 sm:p-5">
               <p className="text-xs font-semibold text-slate-600">Transaksi tercatat</p>
               <p className="mt-1.5 text-xl sm:text-2xl font-extrabold text-slate-900">{stats.txnCount} nota</p>
               <p className="mt-1 text-xs text-slate-600">Rata-rata {rupiah(stats.avgTicket)} / nota</p>
             </div>
-            <div className="mumtaz-card bg-gradient-to-br from-sky-50 to-pink-50 p-4 sm:p-5">
+            <div className="mumtaz-card bg-gradient-to-br from-sky-50 to-pink-50 p-4 sm:p-5 min-[380px]:col-span-2 lg:col-span-1">
               <p className="text-xs font-semibold text-slate-600">Tanggal paling laris</p>
               <p className="mt-1.5 text-xl font-extrabold text-pink-700">
                 {stats.bestDay ? stats.bestDay.label : 'Belum ada'}
@@ -250,6 +303,18 @@ export default function DashboardAnalytics({ workspaceSlug }: { workspaceSlug: s
               </p>
             </div>
           </section>
+
+          {scope && (
+            <ExpenseModal
+              open={expenseOpen}
+              workspaceId={scope.id}
+              canManage={['owner', 'admin'].includes(scope.role)}
+              periodLabel={`Periode ${from} s.d. ${to} (${range} hari terakhir)`}
+              entries={expenses}
+              onClose={() => setExpenseOpen(false)}
+              onChanged={() => void load()}
+            />
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <section className="mumtaz-card min-w-0 p-4 sm:p-6 space-y-4">
