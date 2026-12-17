@@ -54,10 +54,14 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
     <>
     <aside className="store-nav">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2.5">
+        <Link
+          href={`${base}/dashboard`}
+          aria-label="Kembali ke Dashboard"
+          className="inline-flex items-center gap-2.5 rounded-xl py-1 pr-1 transition-opacity hover:opacity-85 focus-visible:outline-sky-800"
+        >
           <img src="/brand/emblem-aliran-emas.png" alt="" width={40} height={40} className="h-10 w-10 shrink-0 object-contain" />
           <img src="/brand/mumtaz-wordmark.svg" alt="Mumtaz" width={92} height={28} className="h-7 w-auto shrink-0" />
-        </span>
+        </Link>
         <button
           type="button"
           ref={toggle}

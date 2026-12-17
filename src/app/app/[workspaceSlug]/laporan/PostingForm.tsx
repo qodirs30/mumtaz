@@ -9,8 +9,33 @@ type PurchaseItem = {
   cost_price: number;
 };
 
-type Props = { workspace: string; purchase: boolean; onPosted: () => void };
-export default function PostingForm({ workspace, purchase, onPosted }: Props) {
+type PostKind = 'purchase' | 'expense' | 'non_operating';
+type Props = { workspace: string; kind: PostKind; onPosted: () => void };
+
+const META: Record<PostKind, { id: string; title: string; note: string; placeholder: string }> = {
+  purchase: {
+    id: 'pembelian',
+    title: 'Pembelian stok',
+    note: 'Dibayar dari bank operasional (1-1100), menambah persediaan barang.',
+    placeholder: 'Contoh: Restok sarung dari supplier',
+  },
+  expense: {
+    id: 'beban',
+    title: 'Beban operasional',
+    note: 'Dibayar dari bank operasional (1-1100), mengurangi laba bersih operasional.',
+    placeholder: 'Contoh: Listrik toko, sewa, gaji karyawan',
+  },
+  non_operating: {
+    id: 'non-operasional',
+    title: 'Pengeluaran di luar operasional',
+    note: 'Dicatat terpisah di akun 6-2000 (tidak mencampur beban operasional toko).',
+    placeholder: 'Contoh: Beli bensin, beli jajan, belanja online pribadi',
+  },
+};
+
+export default function PostingForm({ workspace, kind, onPosted }: Props) {
+  const purchase = kind === 'purchase';
+  const meta = META[kind];
   const request = useRef<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -19,7 +44,7 @@ export default function PostingForm({ workspace, purchase, onPosted }: Props) {
   const [itemQuery, setItemQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [amount, setAmount] = useState('');
-  const title = purchase ? 'Pembelian stok' : 'Beban operasional';
+  const title = meta.title;
 
   useEffect(() => {
     if (!purchase || !workspace) return;
@@ -83,7 +108,7 @@ export default function PostingForm({ workspace, purchase, onPosted }: Props) {
       }
       request.current ??= crypto.randomUUID();
       const { error } = await supabase.rpc('report_post', { p_workspace: workspace, p_request: request.current,
-        p_kind: purchase ? 'purchase' : 'expense', p_memo: fields.get('memo'), p_amount: amount || fields.get('amount'),
+        p_kind: kind, p_memo: fields.get('memo'), p_amount: amount || fields.get('amount'),
         p_item: item, p_qty: purchase ? fields.get('qty') : null });
       if (error && error.code !== '23505') throw Error(error.message);
       setMessage(error ? 'Nomor jurnal ini sudah tercatat. Periksa laporan sebelum membuat transaksi baru.' : `${title} tercatat.`);
@@ -91,9 +116,9 @@ export default function PostingForm({ workspace, purchase, onPosted }: Props) {
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Periksa koneksi dan coba lagi.'); }
     finally { setBusy(false); }
   }
-  return <form className="mumtaz-card space-y-3 p-4" id={purchase ? 'pembelian' : 'beban'} onSubmit={submit}>
+  return <form className="mumtaz-card space-y-3 p-4" id={meta.id} onSubmit={submit}>
     <h2 className="text-lg font-bold">{title}</h2>
-    <p className="text-sm">Dibayar dari bank operasional (1-1100), bukan laci kasir.</p>
+    <p className="text-sm text-slate-600">{meta.note}</p>
     <fieldset disabled={busy} className="grid gap-3">
       {purchase && <>
         <label className="block space-y-1">
@@ -114,8 +139,8 @@ export default function PostingForm({ workspace, purchase, onPosted }: Props) {
         <label className="block space-y-1"><span className="text-sm font-medium">Jumlah unit</span><input required type="number" min="1" step="1" className="mumtaz-input" name="qty" /></label>
       </>}
       <label className="block space-y-1"><span className="text-sm font-medium">{purchase ? 'Harga beli per unit' : 'Jumlah pembayaran'} (Rp)</span><input required min="1" step="1" type="number" className="mumtaz-input" name="amount" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
-      <label className="block space-y-1"><span className="text-sm font-medium">Keterangan</span><input required maxLength={250} className="mumtaz-input" name="memo" /></label>
+      <label className="block space-y-1"><span className="text-sm font-medium">Keterangan</span><input required maxLength={250} className="mumtaz-input" name="memo" placeholder={meta.placeholder} /></label>
       <button className="mumtaz-btn-primary" type="submit">{busy ? 'Menyimpan...' : `Catat ${title.toLowerCase()}`}</button>
-    </fieldset><p role="status">{message}</p>
+    </fieldset><p role="status" className="text-sm font-medium text-slate-700">{message}</p>
   </form>;
 }

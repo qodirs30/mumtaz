@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { printJournalSummary } from '@/lib/print/printJournal';
 import PostingForm from './PostingForm';
-import { AlertCircle, BarChart3, FileSpreadsheet } from 'lucide-react';
+import { AlertCircle, BarChart3, ChevronLeft, ChevronRight, FileSpreadsheet, Search } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { scopeFor, type Scope } from '@/lib/catalog';
 
@@ -33,7 +33,12 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const [receipts,setReceipts] = useState(new Set<string>());
+  const [receiptMeta, setReceiptMeta] = useState<Map<string, string | null>>(new Map());
+  const [nonOperatingTotal, setNonOperatingTotal] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [kindFilter, setKindFilter] = useState<'all' | 'sale' | 'refund'>('all');
+  const [pageIndex, setPageIndex] = useState(0);
+  const PAGE_SIZE = 15;
   const [loadedKey,setLoadedKey] = useState('');
   const [exporting,setExporting] = useState(false);
   const filterKey = JSON.stringify([params.workspaceSlug,from,to]);
@@ -47,7 +52,7 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
       if (version !== revision.current) return;
       setScope(next);
       if (!from || !to || from > to) throw Error('Periksa rentang tanggal.');
-      const [profit, accountList, journalList] = await Promise.all([
+      const [profit, accountList, journalList, nonOpList] = await Promise.all([
         supabase.rpc('report_profit', {p_workspace:next.id,p_from:from,p_to:to}).single<NonNullable<typeof summary>>(),
         supabase.from('coa_accounts').select('id,name,category,is_cash_bank').eq('workspace_id', next.id),
         (async () => {
@@ -69,18 +74,31 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
           }
           return data;
         })(),
+        supabase
+          .from('journals')
+          .select('id,journal_lines(debit,credit)')
+          .eq('workspace_id', next.id)
+          .eq('status', 'posted')
+          .eq('source_type', 'non_operating')
+          .gte('txn_date', from)
+          .lte('txn_date', to),
       ]);
       if (version !== revision.current) return;
       if (accountList.error) throw Error('Akun COA tidak dapat dimuat.');
       const ids = Array.from(new Set(journalList.map(j => j.is_reversal ? j.source_id : j.id).filter((id): id is string => !!id)));
-      const found=new Set<string>();
+      const found = new Map<string, string | null>();
       for(let offset=0;offset<ids.length;offset+=100){
-        const result=await supabase.from('pos_receipts').select('id').eq('workspace_id',next.id).in('id',ids.slice(offset,offset+100));
+        const result=await supabase.from('pos_receipts').select('id,customer_name').eq('workspace_id',next.id).in('id',ids.slice(offset,offset+100));
         if(version!==revision.current)return;
         if(result.error)throw Error('Status struk tidak dapat dimuat.');
-        result.data.forEach(r=>found.add(r.id));
+        result.data.forEach((r: { id: string; customer_name?: string | null }) => found.set(r.id, r.customer_name ?? null));
       }
-      setReceipts(found);
+      setReceiptMeta(found);
+      const nonOpSum = (!nonOpList.error && nonOpList.data)
+        ? nonOpList.data.reduce((sum, j: { journal_lines?: { debit: number | null }[] }) =>
+            sum + (j.journal_lines ?? []).reduce((s, l) => s + Number(l.debit ?? 0), 0), 0)
+        : 0;
+      setNonOperatingTotal(nonOpSum);
       setLoadedKey(JSON.stringify([params.workspaceSlug,from,to]));
       if (profit.error || !profit.data) throw Error('Ringkasan laba tidak dapat dimuat.');
       setSummary(profit.data);
@@ -150,6 +168,34 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
     if (!ok) setError('Gagal menyiapkan jendela cetak.');
   }
 
+  const filteredJournals = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return journals.filter((journal) => {
+      if (kindFilter === 'sale' && journal.is_reversal) return false;
+      if (kindFilter === 'refund' && !journal.is_reversal) return false;
+      if (!q) return true;
+      const receiptKey = (journal.is_reversal ? journal.source_id : journal.id) ?? '';
+      const customer = (receiptMeta.get(receiptKey) ?? '').toLowerCase();
+      return (
+        customer.includes(q) ||
+        journal.journal_no.toLowerCase().includes(q) ||
+        (journal.memo ?? '').toLowerCase().includes(q) ||
+        journal.txn_date.includes(q)
+      );
+    });
+  }, [journals, kindFilter, receiptMeta, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredJournals.length / PAGE_SIZE));
+  const safePage = Math.min(pageIndex, totalPages - 1);
+  const visibleJournals = useMemo(
+    () => filteredJournals.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE),
+    [filteredJournals, safePage]
+  );
+
+  useEffect(() => {
+    setPageIndex(0);
+  }, [searchQuery, kindFilter, from, to]);
+
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <header>
@@ -158,9 +204,6 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         <p className="mt-1 text-sm text-slate-700">
           Retur mengurangi omzet dan HPP. Pembelian menambah persediaan; biayanya baru masuk HPP saat barang terjual.
         </p>
-        {scope?.slug === params.workspaceSlug && ['admin','owner'].includes(scope.role) && <nav className="mt-2 flex flex-wrap gap-4">
-          <a className="py-3 underline" href="#pembelian">Catat pembelian stok</a><a className="py-3 underline" href="#beban">Catat beban operasional</a>
-        </nav>}
       </header>
 
       <div className="mumtaz-card flex flex-wrap items-end gap-3 p-4">
@@ -204,8 +247,18 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
         </p>
       ) : error || !summary ? null : (
         <>
-          <section className="mumtaz-card p-4"><h2 className="font-bold">Laba bersih operasional</h2><p className="text-3xl font-bold">{rupiah(summary.net)}</p>
-            <p>Laba kotor {rupiah(summary.gross)} dikurangi beban operasional {rupiah(summary.expenses)}.</p></section>
+          <section className="mumtaz-card p-4">
+            <h2 className="font-bold">Laba bersih operasional</h2>
+            <p className="text-3xl font-bold">{rupiah(summary.net)}</p>
+            <p className="text-sm text-slate-700">
+              Laba kotor {rupiah(summary.gross)} dikurangi beban operasional {rupiah(summary.expenses)}.
+            </p>
+            {nonOperatingTotal > 0 && (
+              <p className="mt-1 text-xs font-medium text-slate-600">
+                Pengeluaran di luar operasional (pribadi/non-toko) periode ini: {rupiah(nonOperatingTotal)} (dicatat terpisah).
+              </p>
+            )}
+          </section>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="mumtaz-card p-4">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-600">Omzet</p>
@@ -237,35 +290,170 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
               </p>
             </div>
           ) : (
-            <div className="mumtaz-card overflow-x-auto">
-              <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-sky-100 bg-sky-50/70 text-xs font-bold uppercase tracking-wide text-slate-700">
-                    <th className="p-3">Tanggal</th>
-                    <th className="p-3">Nomor jurnal</th>
-                    <th className="p-3">Keterangan</th>
-                    <th className="p-3 text-right">Omzet</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-sky-100">
-                  {journals.map((journal) => (
-                    <tr key={journal.id} className="hover:bg-pink-50/40">
-                      <td className="p-3 text-slate-700">{journal.txn_date}</td>
-                      <td className="p-3 font-mono text-xs text-slate-600">{journal.journal_no}{receipts.has((journal.is_reversal?journal.source_id:journal.id)??'') ? <a className="block py-3 underline" href={`/app/${params.workspaceSlug}/kasir/riwayat?receipt=${journal.is_reversal?journal.source_id:journal.id}`}>Struk asli: cetak ulang, revisi atau retur</a> : <><span className="block">Tanpa struk asli</span><button className="min-h-11 underline" onClick={()=>printJournal(journal)}>Cetak ringkasan jurnal</button></>}</td>
-                      <td className="p-3 text-slate-800">{journal.is_reversal ? 'Retur: ' : ''}{journal.memo || '-'}</td>
-                      <td className="p-3 text-right font-semibold text-slate-900">{rupiah(journalTotal(journal))}</td>
-                    </tr>
+            <div className="mumtaz-card overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-100 bg-sky-50/40 p-3.5">
+                <div className="relative min-w-[220px] flex-1">
+                  <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari nama pelanggan, no. jurnal, atau keterangan..."
+                    className="mumtaz-input pl-9"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter jenis transaksi">
+                  {(
+                    [
+                      ['all', 'Semua'],
+                      ['sale', 'Penjualan'],
+                      ['refund', 'Retur'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setKindFilter(value)}
+                      className={
+                        'min-h-10 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ' +
+                        (kindFilter === value
+                          ? 'bg-slate-900 text-white shadow-sm'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50')
+                      }
+                    >
+                      {label}
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                  {(searchQuery || kindFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setKindFilter('all');
+                      }}
+                      className="min-h-10 rounded-xl px-2.5 text-xs font-semibold text-slate-600 underline hover:text-slate-900"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {filteredJournals.length === 0 ? (
+                <p className="p-8 text-center text-sm text-slate-600">
+                  Tidak ada transaksi yang cocok dengan filter pencarian.
+                </p>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-sky-100 bg-sky-50/70 text-xs font-bold uppercase tracking-wide text-slate-700">
+                          <th className="p-3">Tanggal</th>
+                          <th className="p-3">Pelanggan</th>
+                          <th className="p-3">Keterangan</th>
+                          <th className="p-3 text-right">Omzet</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-sky-100">
+                        {visibleJournals.map((journal) => {
+                          const receiptKey = (journal.is_reversal ? journal.source_id : journal.id) ?? '';
+                          const hasReceipt = receiptMeta.has(receiptKey);
+                          const customerName = receiptMeta.get(receiptKey)?.trim() || 'Pelanggan umum';
+                          return (
+                            <tr key={journal.id} className="hover:bg-pink-50/40">
+                              <td className="p-3 align-top text-slate-700 whitespace-nowrap">{journal.txn_date}</td>
+                              <td className="p-3 align-top">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold text-slate-900">{customerName}</span>
+                                  {journal.is_reversal && (
+                                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-800">
+                                      Retur
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="mt-0.5 block font-mono text-[11px] text-slate-500">
+                                  {journal.journal_no}
+                                </span>
+                                {hasReceipt ? (
+                                  <a
+                                    className="mt-1 inline-block text-xs font-medium text-sky-800 underline hover:text-sky-950"
+                                    href={`/app/${params.workspaceSlug}/kasir/riwayat?receipt=${receiptKey}`}
+                                  >
+                                    Struk asli: cetak ulang, revisi atau retur
+                                  </a>
+                                ) : (
+                                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                    <span>Tanpa struk asli</span>
+                                    <button
+                                      type="button"
+                                      className="font-medium text-slate-700 underline"
+                                      onClick={() => printJournal(journal)}
+                                    >
+                                      Cetak ringkasan jurnal
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                              <td className="p-3 align-top text-slate-800">
+                                {journal.is_reversal ? 'Retur: ' : ''}
+                                {journal.memo || '-'}
+                              </td>
+                              <td className="p-3 align-top text-right font-semibold text-slate-900 whitespace-nowrap">
+                                {rupiah(journalTotal(journal))}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-sky-100 bg-sky-50/30 px-4 py-3 text-xs text-slate-600">
+                    <span>
+                      Menampilkan {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredJournals.length)} dari{' '}
+                      {filteredJournals.length.toLocaleString('id-ID')} transaksi
+                    </span>
+                    {totalPages > 1 && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={safePage === 0}
+                          onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ChevronLeft size={14} aria-hidden="true" />
+                          <span>Sebelumnya</span>
+                        </button>
+                        <span className="font-semibold text-slate-800">
+                          {safePage + 1} / {totalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={safePage >= totalPages - 1}
+                          onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <span>Berikutnya</span>
+                          <ChevronRight size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
         </>
       )}
-      {scope?.slug === params.workspaceSlug && ['admin','owner'].includes(scope.role) && <div key={scope.id} className="grid items-start gap-4 md:grid-cols-2">
-        <PostingForm purchase workspace={scope.id} onPosted={load} /><PostingForm purchase={false} workspace={scope.id} onPosted={load} />
-      </div>}
+      {scope?.slug === params.workspaceSlug && ['admin','owner'].includes(scope.role) && (
+        <div key={scope.id} className="grid items-start gap-4 lg:grid-cols-3">
+          <PostingForm kind="purchase" workspace={scope.id} onPosted={load} />
+          <PostingForm kind="expense" workspace={scope.id} onPosted={load} />
+          <PostingForm kind="non_operating" workspace={scope.id} onPosted={load} />
+        </div>
+      )}
     </div>
   );
 }
