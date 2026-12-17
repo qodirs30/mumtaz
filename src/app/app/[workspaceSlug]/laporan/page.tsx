@@ -169,9 +169,16 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
           if (account.category === 'expense') hpp += net;
           if (account.is_cash_bank && j.memo?.startsWith('POS cash /')) cash += net;
         }
-        return {...j, omzet:journalTotal(j), hpp, cash};
+        const receiptKey = (j.is_reversal ? j.source_id : j.id) ?? '';
+        return {
+          ...j,
+          customer_name: receiptMeta.get(receiptKey) ?? null,
+          omzet: journalTotal(j),
+          hpp,
+          cash,
+        };
       });
-      const bytes = await salesWorkbook(params.workspaceSlug,from,to,summary,rows);
+      const bytes = await salesWorkbook(params.workspaceSlug, from, to, summary, rows, expenseEntries);
       if (version !== revision.current) return;
       const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
       const a = document.createElement('a'); a.href = url; a.download = `Penjualan-${params.workspaceSlug}-${from}-${to}.xlsx`; a.click();
