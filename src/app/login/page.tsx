@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Lock, Mail, ArrowRight, AlertCircle, ShieldCheck, Receipt, BarChart3 } from 'lucide-react';
+import { Lock, Mail, ArrowRight, AlertCircle, ShieldCheck, Receipt, BarChart3, MapPin } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 
 function LoginForm() {
@@ -67,75 +67,91 @@ function LoginForm() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-4xl overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-lg md:grid md:grid-cols-12">
-        <div className="hidden md:flex md:col-span-5 flex-col justify-between bg-sky-50 p-8 border-r border-slate-200/70">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-3">
-              <img
-                src="/brand/emblem-aliran-emas.png"
-                alt=""
-                width={44}
-                height={44}
-                className="h-11 w-11 shrink-0 object-contain"
-              />
-              <img
-                src="/brand/mumtaz-wordmark.svg"
-                alt="Mumtaz"
-                width={108}
-                height={33}
-                className="h-8 w-auto shrink-0"
-              />
-            </div>
+    <div className="min-h-[100dvh] lg:grid lg:grid-cols-12">
+      {/* Storefront Architectural Hero */}
+      <section className="relative flex h-52 flex-col justify-end overflow-hidden bg-stone-950 sm:h-64 lg:col-span-7 lg:h-auto lg:min-h-[100dvh]">
+        <img
+          src="/brand/toko-mumtaz.webp"
+          alt="Fasad malam Ribath MIM dan MIM Store — Toko Mumtaz"
+          width={1600}
+          height={900}
+          fetchPriority="high"
+          className="absolute inset-0 h-full w-full object-cover object-[50%_44%]"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-stone-950/60 via-transparent to-transparent lg:from-stone-950/90 lg:via-stone-950/30 lg:to-stone-950/15"
+        />
 
-            <div className="space-y-2">
-              <h1 className="text-xl font-bold leading-snug text-slate-900">
-                Kasir, stok, dan pembukuan toko dalam satu ruang kerja.
-              </h1>
-              <p className="text-sm leading-relaxed text-slate-600">
-                Setiap penjualan, retur, dan penyesuaian stok tercatat otomatis dengan jurnal seimbang.
-              </p>
-            </div>
+        <div className="relative z-10 hidden space-y-4 p-12 lg:block">
+          <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white/95 px-3.5 py-2 shadow-sm backdrop-blur-sm">
+            <img
+              src="/brand/emblem-aliran-emas.png"
+              alt=""
+              width={36}
+              height={36}
+              className="h-9 w-9 shrink-0 object-contain"
+            />
+            <img
+              src="/brand/mumtaz-wordmark.svg"
+              alt="Mumtaz"
+              width={92}
+              height={28}
+              className="h-7 w-auto shrink-0"
+            />
           </div>
 
-          <ul className="space-y-3 text-xs font-medium text-slate-700">
-            <li className="flex items-center gap-2.5">
-              <Receipt size={16} className="shrink-0 text-slate-700" aria-hidden="true" />
-              <span>Kasir tunai &amp; QRIS dengan struk 58mm / 80mm</span>
+          <div className="max-w-xl space-y-2">
+            <h1 className="text-3xl font-bold leading-tight tracking-tight text-white xl:text-4xl">
+              Ruang operasional kasir, stok, dan pembukuan Toko Mumtaz.
+            </h1>
+            <p className="flex items-center gap-1.5 text-sm font-medium text-stone-200">
+              <MapPin size={15} className="shrink-0 text-amber-300" aria-hidden="true" />
+              <span>Bajingjowo, Sarang, Rembang, Jawa Tengah</span>
+            </p>
+          </div>
+
+          <ul className="flex flex-wrap gap-x-6 gap-y-2 border-t border-white/15 pt-4 text-xs font-medium text-stone-200">
+            <li className="inline-flex items-center gap-2">
+              <Receipt size={15} className="shrink-0 text-amber-300" aria-hidden="true" />
+              <span>Kasir Tunai &amp; QRIS · Struk 58/80mm</span>
             </li>
-            <li className="flex items-center gap-2.5">
-              <BarChart3 size={16} className="shrink-0 text-slate-700" aria-hidden="true" />
-              <span>Analisa omzet, laba kotor, dan ekspor Excel</span>
+            <li className="inline-flex items-center gap-2">
+              <BarChart3 size={15} className="shrink-0 text-amber-300" aria-hidden="true" />
+              <span>Analisa Omzet, Laba &amp; Excel</span>
             </li>
-            <li className="flex items-center gap-2.5">
-              <ShieldCheck size={16} className="shrink-0 text-slate-700" aria-hidden="true" />
-              <span>Hak akses Owner &amp; Kasir dijaga langsung di database</span>
+            <li className="inline-flex items-center gap-2">
+              <ShieldCheck size={15} className="shrink-0 text-amber-300" aria-hidden="true" />
+              <span>Akses Owner &amp; Kasir Terlindungi</span>
             </li>
           </ul>
         </div>
+      </section>
 
-        <div className="p-6 sm:p-10 md:col-span-7 flex flex-col justify-center space-y-6">
+      {/* Focused Sign-In Column */}
+      <section className="flex flex-col justify-center px-5 py-7 sm:px-10 lg:col-span-5 lg:px-12 xl:px-16">
+        <div className="mx-auto w-full max-w-md space-y-6">
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-2.5 md:hidden">
+            <div className="inline-flex items-center gap-2.5 lg:hidden">
               <img
                 src="/brand/emblem-aliran-emas.png"
                 alt=""
-                width={40}
-                height={40}
-                className="h-10 w-10 shrink-0 object-contain"
+                width={38}
+                height={38}
+                className="h-9 w-9 shrink-0 object-contain"
               />
               <img
                 src="/brand/mumtaz-wordmark.svg"
                 alt="Mumtaz"
-                width={96}
+                width={94}
                 height={29}
                 className="h-7 w-auto shrink-0"
               />
             </div>
-            <div>
+            <div className="space-y-1">
               <h2 className="text-2xl font-bold tracking-tight text-slate-900">Masuk ke akun toko</h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Gunakan email dan password yang terdaftar untuk workspace Mumtaz.
+              <p className="text-sm text-slate-600">
+                Gunakan email dan password tim Mumtaz untuk membuka kasir dan laporan.
               </p>
             </div>
           </div>
@@ -143,9 +159,9 @@ function LoginForm() {
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-3 text-sm text-rose-900"
+              className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-900"
             >
-              <AlertCircle size={18} className="shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
+              <AlertCircle size={18} className="mt-0.5 shrink-0 text-rose-600" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
@@ -200,14 +216,18 @@ function LoginForm() {
             <button
               type="submit"
               disabled={loading}
-              className="mumtaz-btn-primary w-full min-h-12 text-sm font-bold"
+              className="mumtaz-btn-primary min-h-12 w-full text-sm font-bold"
             >
               <span>{loading ? 'Sedang masuk...' : 'Masuk'}</span>
               {!loading && <ArrowRight size={17} aria-hidden="true" />}
             </button>
           </form>
+
+          <p className="border-t border-slate-200/80 pt-4 text-xs text-slate-500">
+            Sistem internal Toko Mumtaz · Mendukung mode offline dengan sinkronisasi otomatis.
+          </p>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

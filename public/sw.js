@@ -1,9 +1,10 @@
-const CACHE_NAME = 'mumtaz-pos-v5';
+const CACHE_NAME = 'mumtaz-pos-v6';
 const PRECACHE_URLS = [
   '/login',
   '/manifest.webmanifest',
   '/brand/emblem-aliran-emas.png',
   '/brand/mumtaz-wordmark.svg',
+  '/brand/toko-mumtaz.webp',
 ];
 
 self.addEventListener('install', (event) => {
