@@ -88,10 +88,12 @@ export default function LaporanPage({ params }: { params: { workspaceSlug: strin
       const ids = Array.from(new Set(journalList.map(j => j.is_reversal ? j.source_id : j.id).filter((id): id is string => !!id)));
       const found = new Map<string, string | null>();
       for(let offset=0;offset<ids.length;offset+=100){
-        const result=await supabase.from('pos_receipts').select('id,customer_name').eq('workspace_id',next.id).in('id',ids.slice(offset,offset+100));
+        const result=await supabase.from('pos_receipts').select('id,receipt').eq('workspace_id',next.id).in('id',ids.slice(offset,offset+100));
         if(version!==revision.current)return;
         if(result.error)throw Error('Status struk tidak dapat dimuat.');
-        result.data.forEach((r: { id: string; customer_name?: string | null }) => found.set(r.id, r.customer_name ?? null));
+        result.data.forEach((r: { id: string; receipt?: { customer_name?: string | null } | null }) =>
+          found.set(r.id, typeof r.receipt?.customer_name === 'string' ? r.receipt.customer_name : null)
+        );
       }
       setReceiptMeta(found);
       const nonOpSum = (!nonOpList.error && nonOpList.data)
