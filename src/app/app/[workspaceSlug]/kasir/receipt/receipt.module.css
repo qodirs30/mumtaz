@@ -98,6 +98,8 @@
   }
 
   .print .logo {
-    filter: grayscale(100%) contrast(170%);
+    image-rendering: pixelated;
+    opacity: 1;
+    filter: none;
   }
 }

@@ -4,6 +4,7 @@ import {createPortal} from 'react-dom';
 import {supabase} from '@/lib/supabase/client';
 import type { ReceiptData } from './model';
 import { buildReceiptBlocks, formatReceiptPlainText } from './formatReceipt';
+import { thermalLogo } from '@/lib/print/thermalLogo';
 import css from './receipt.module.css';
 
 export function Ticket({ data: r, logo, sample = false }: { data: ReceiptData; logo?: string; sample?: boolean }) {
@@ -81,18 +82,10 @@ export default function Receipt({ data, previewLogo, sample = false }: { data: R
       setPrinting(false);
     };
     try {
-      const imgs = Array.from(node.querySelectorAll('img'));
-      if (imgs.length) {
-        await Promise.all(
-          imgs.map((img) =>
-            img.complete
-              ? img.decode().catch(() => undefined)
-              : new Promise<void>((resolve) => {
-                  img.addEventListener('load', () => resolve(), { once: true });
-                  img.addEventListener('error', () => resolve(), { once: true });
-                })
-          )
-        );
+      const img = node.querySelector('img');
+      if (img && logo) {
+        img.src = await thermalLogo(logo);
+        await img.decode();
       }
       node.dataset.mumtazPrintActive = 'true';
       document.documentElement.classList.add('mumtaz-printing');
