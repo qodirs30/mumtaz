@@ -28,6 +28,7 @@ type Product = {
   tax_rate: number | null;
   kind: string | null;
   track_stock: boolean | null;
+  category?: string | null;
 };
 
 type Line = { product: Product; qty: number };
@@ -186,6 +187,7 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [cart, setCart] = useState<Line[]>([]);
   const [method, setMethod] = useState<'cash' | 'qrish'>('cash');
   const [discountText, setDiscountText] = useState('');
@@ -302,16 +304,39 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
   const cogs = accounts.find((account) => account.code === '5-1000' && account.category === 'expense');
   const postingReady = !!(cashAccount && revenue && inventory && cogs);
 
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const product of products) {
+      const cat = product.category?.trim();
+      if (cat) set.add(cat);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id-ID'));
+  }, [products]);
+
+  const hasUncategorized = useMemo(
+    () => products.some((product) => !product.category?.trim()),
+    [products]
+  );
+
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (product) =>
+    return products.filter((product) => {
+      if (selectedCategory) {
+        const cat = (product.category ?? '').trim();
+        if (selectedCategory === '__uncategorized__') {
+          if (cat) return false;
+        } else if (cat !== selectedCategory) {
+          return false;
+        }
+      }
+      if (!q) return true;
+      return (
         product.name.toLowerCase().includes(q) ||
         product.sku.toLowerCase().includes(q) ||
         (product.barcode ?? '').toLowerCase().includes(q)
-    );
-  }, [products, search]);
+      );
+    });
+  }, [products, search, selectedCategory]);
 
   const subtotal = cartSubtotal(cart);
   const quote = quoteDiscount(subtotal, discountText);
@@ -668,8 +693,8 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
       <nav className="pos-tabs" aria-label="Tampilan kasir"><button type="button" className="pos-link" aria-pressed={!showOrder} onClick={() => switchPane(false)}>Katalog</button><button type="button" className="pos-link" aria-pressed={showOrder} onClick={() => switchPane(true)}>Pesanan ({cart.reduce((n,l)=>n+l.qty,0)})</button></nav>
       <div className="pos-panes">
         <section className="pos-catalog" aria-label="Katalog barang">
-          <div className="mumtaz-card flex items-center gap-2 p-3">
-            <div className="relative flex-1">
+          <div className="mumtaz-card flex flex-wrap items-center gap-2 p-3 sm:flex-nowrap">
+            <div className="relative min-w-0 flex-1 basis-full sm:basis-auto">
               <Search
                 size={16}
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
@@ -693,6 +718,22 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
                 }}
               />
             </div>
+            <select
+              aria-label="Filter kategori"
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="mumtaz-input min-w-0 flex-1 sm:w-44 sm:flex-none"
+            >
+              <option value="">Semua kategori</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+              {hasUncategorized && categories.length > 0 && (
+                <option value="__uncategorized__">Tanpa kategori</option>
+              )}
+            </select>
             <button
               type="button"
               disabled={!canSell}
@@ -713,8 +754,20 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
               <p className="text-sm text-slate-700">
                 {products.length === 0
                   ? 'Tambah barang di Katalog dan pastikan kolom Di POS berstatus Tampil.'
-                  : 'Coba kata kunci lain.'}
+                  : 'Coba kata kunci atau pilih kategori lain.'}
               </p>
+              {(search || selectedCategory) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setSelectedCategory('');
+                  }}
+                  className="mt-1 text-xs font-bold text-sky-800 underline"
+                >
+                  Reset pencarian & kategori
+                </button>
+              )}
             </div>
           ) : (
             <div className="pos-products">
