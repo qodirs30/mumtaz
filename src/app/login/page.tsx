@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Mail, ArrowRight, AlertCircle, ShieldCheck, Receipt, BarChart3, MapPin, Eye, EyeOff, Wifi, WifiOff } from 'lucide-react';
+import { GlassAlert, GlassButton, GlassCard, GlassInput, GlassSwitch } from '@zakisheriff/liquid-glass';
 import { supabase } from '@/lib/supabase/client';
 
 function LoginForm() {
@@ -165,8 +166,13 @@ function LoginForm() {
           </div>
         </section>
 
-        {/* Right: Framed Login Card with Logo Above Heading */}
-        <section className="flex flex-col justify-between rounded-[28px] border border-slate-200/90 bg-white p-6 shadow-sm sm:p-8 lg:col-span-5 lg:p-10">
+        {/* Right: Framed Liquid Glass Login Card with Logo Above Heading */}
+        <GlassCard
+          radius="28px"
+          padding="0"
+          className="flex flex-col justify-between lg:col-span-5"
+        >
+          <section className="flex h-full flex-col justify-between p-6 sm:p-8 lg:p-10">
           <div className="my-auto space-y-6">
             <div className="space-y-4">
               <div className="inline-flex items-center gap-2.5">
@@ -196,7 +202,7 @@ function LoginForm() {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-900"
+                className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-3 text-sm text-rose-900"
               >
                 <AlertCircle size={18} className="mt-0.5 shrink-0 text-rose-600" aria-hidden="true" />
                 <span>{error}</span>
@@ -204,101 +210,87 @@ function LoginForm() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <label htmlFor="login-email" className="block text-sm font-semibold text-slate-800">
-                  Email
-                </label>
-                <div className="relative">
-                  <Mail
-                    size={17}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="login-email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="kasir@mumtaz.id"
-                    className="mumtaz-input pl-10"
-                  />
-                </div>
-              </div>
+              <GlassInput
+                id="login-email"
+                label="Email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="kasir@mumtaz.id"
+                icon={<Mail size={16} aria-hidden="true" />}
+              />
 
-              <div className="space-y-1.5">
-                <label htmlFor="login-password" className="block text-sm font-semibold text-slate-800">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock
-                    size={17}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="mumtaz-input px-10"
-                  />
+              <GlassInput
+                id="login-password"
+                label="Password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                icon={<Lock size={16} aria-hidden="true" />}
+                trailing={
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                    className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:text-slate-900"
                   >
-                    {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                    {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                   </button>
-                </div>
-              </div>
+                }
+              />
 
-              <div className="flex items-center justify-between gap-3 pt-0.5">
-                <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs font-medium text-slate-700">
-                  <input
-                    type="checkbox"
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-xs font-semibold text-slate-700">
+                  <GlassSwitch
                     checked={rememberDevice}
-                    onChange={(e) => setRememberDevice(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-slate-900 accent-slate-900"
+                    onChange={setRememberDevice}
+                    aria-label="Ingat perangkat ini"
                   />
                   <span>Ingat perangkat ini</span>
                 </label>
                 <button
                   type="button"
-                  onClick={() => setShowForgot((v) => !v)}
-                  aria-expanded={showForgot}
+                  onClick={() => setShowForgot(true)}
                   className="text-xs font-semibold text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline"
                 >
                   Lupa password?
                 </button>
               </div>
 
-              {showForgot && (
-                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                  Reset password dilakukan oleh Owner (Abah) dari dashboard Supabase tim. Hubungi Owner toko.
-                </p>
-              )}
+              <GlassAlert
+                open={showForgot}
+                onClose={() => setShowForgot(false)}
+                title="Lupa password?"
+                message="Reset password dilakukan oleh Owner (Abah) dari dashboard Supabase tim. Hubungi Owner toko."
+                actions={[{ label: 'Mengerti', role: 'default' }]}
+              />
 
-              <button
+              <GlassButton
                 type="submit"
+                variant="filled"
+                tint="#0f172a"
+                size="lg"
                 disabled={loading}
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full"
               >
-                <span>{loading ? 'Sedang masuk...' : 'Masuk'}</span>
-                {!loading && <ArrowRight size={17} aria-hidden="true" />}
-              </button>
+                <span className="inline-flex items-center gap-2">
+                  <span>{loading ? 'Sedang masuk...' : 'Masuk'}</span>
+                  {!loading && <ArrowRight size={17} aria-hidden="true" />}
+                </span>
+              </GlassButton>
             </form>
           </div>
 
-          <p className="mt-6 border-t border-slate-200/80 pt-4 text-center text-xs text-slate-500">
+          <p className="mt-6 border-t border-slate-200/70 pt-4 text-center text-xs text-slate-500">
             Sistem internal Toko Mumtaz · Mendukung mode offline dengan sinkronisasi otomatis.
           </p>
-        </section>
+          </section>
+        </GlassCard>
       </div>
     </div>
   );

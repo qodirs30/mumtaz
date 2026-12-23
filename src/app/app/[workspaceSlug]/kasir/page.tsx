@@ -5,15 +5,14 @@ import {
   AlertCircle,
   Banknote,
   Camera,
-  CameraOff,
   Minus,
   Plus,
   QrCode,
-  Search,
   ShoppingCart,
   Trash2,
   X,
 } from 'lucide-react';
+import { GlassButton, GlassInput, GlassSegmented, GlassSheet } from '@zakisheriff/liquid-glass';
 import { supabase } from '@/lib/supabase/client';
 import { cartSubtotal, quoteDiscount } from '@/lib/accounting/discount';
 import { scopeFor, type Scope } from '@/lib/catalog';
@@ -37,7 +36,6 @@ import Receipt from './receipt/Receipt';
 import {snapshot,type ReceiptData} from './receipt/model';
 import { enqueueOfflineSale, isNetworkError } from '@/lib/offline/sync';
 import {remember,attemptSlot,type Attempt} from './receipt/attempt';
-import Link from 'next/link';
 import './cashier.css';
 type Shift = {
   id: string;
@@ -622,7 +620,13 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
         <div>
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Kasir</h1>
         </div>
-        <Link className="pos-link" href={`/app/${params.workspaceSlug}/kasir/riwayat`}>Riwayat struk dan retur</Link>
+        <GlassButton
+          href={`/app/${params.workspaceSlug}/kasir/riwayat`}
+          variant="glass"
+          size="sm"
+        >
+          Riwayat struk dan retur
+        </GlassButton>
         {!canSell && (
           <p className="rounded-xl border border-pink-200 bg-pink-50 px-3.5 py-2 text-sm font-semibold text-pink-900">
             Peran akun ini hanya bisa melihat katalog.
@@ -630,28 +634,30 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
         )}
       </header>
 
-      {pending && <section className="mumtaz-card p-4"><h2>Pembayaran menunggu konfirmasi</h2><p>{rupiah(Number(pending.sale.p_total_amount))} · {String(pending.sale.p_payment_method)}</p><p>Jangan buat pembayaran baru. Coba lagi untuk mendapatkan struk yang sama.</p><button className="mumtaz-btn-primary" disabled={paying} onClick={pay}>Periksa pembayaran</button>{payError && <p role="alert">{payError}</p>}</section>}
+      {pending && <section className="mumtaz-card p-4"><h2>Pembayaran menunggu konfirmasi</h2><p>{rupiah(Number(pending.sale.p_total_amount))} · {String(pending.sale.p_payment_method)}</p><p>Jangan buat pembayaran baru. Coba lagi untuk mendapatkan struk yang sama.</p><GlassButton variant="filled" disabled={paying} onClick={pay}>Periksa pembayaran</GlassButton>{payError && <p role="alert">{payError}</p>}</section>}
       <fieldset disabled={paying || !!pending} className="pos-work min-w-0">
       {shift ? (
-        <div className="mumtaz-card flex flex-wrap items-center justify-between gap-3 border-sky-300 bg-sky-50/70 p-4">
+        <div className="mumtaz-card flex flex-wrap items-center justify-between gap-3 border-sky-300/70 bg-sky-50/55 p-4">
           <p className="text-sm text-slate-800">
             <span className="font-bold">{shift.shift_code}</span> dibuka{' '}
             {new Date(shift.opened_at).toLocaleString('id-ID')} oleh {shift.cashier_name}. Kas awal{' '}
             <span className="font-semibold">{rupiah(shift.opening_cash)}</span>.
           </p>
-          <button
+          <GlassButton
             type="button"
+            variant="tinted"
+            destructive
+            size="sm"
             onClick={() => {
               setClosing(true);
               setShiftError('');
             }}
-            className="rounded-xl border border-pink-300 bg-white px-3.5 py-2 text-sm font-bold text-pink-900 hover:bg-pink-50"
           >
             Tutup shift
-          </button>
+          </GlassButton>
         </div>
       ) : closed ? (
-        <div className="mumtaz-card space-y-1 border-sky-300 bg-sky-50/70 p-4 text-sm text-slate-800">
+        <div className="mumtaz-card space-y-1 border-sky-300/70 bg-sky-50/55 p-4 text-sm text-slate-800">
           <p className="font-bold text-slate-900">Shift ditutup</p>
           <p>Kas seharusnya {rupiah(closed.expected)}, dihitung {rupiah(closed.counted)}.</p>
           <p className="font-semibold">
@@ -663,7 +669,7 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
           </p>
         </div>
       ) : (
-        <div className="mumtaz-card space-y-3 border-sky-300 bg-sky-50/70 p-4">
+        <div className="mumtaz-card space-y-3 border-sky-300/70 bg-sky-50/55 p-4">
           <p className="text-sm text-slate-800">
             Belum ada shift terbuka. Isi kas awal di laci, lalu buka shift sebelum menerima pembayaran.
           </p>
@@ -678,9 +684,9 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
                 onChange={(e) => setOpeningCash(e.target.value)}
               />
             </label>
-            <button type="button" className="mumtaz-btn-primary" onClick={openShift} disabled={shiftBusy}>
+            <GlassButton type="button" variant="filled" onClick={openShift} disabled={shiftBusy}>
               {shiftBusy ? 'Membuka...' : 'Buka shift'}
-            </button>
+            </GlassButton>
           </div>
           {shiftError && (
             <p role="alert" className="text-sm font-medium text-pink-900">
@@ -690,23 +696,27 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
         </div>
       )}
 
-      <nav className="pos-tabs" aria-label="Tampilan kasir"><button type="button" className="pos-link" aria-pressed={!showOrder} onClick={() => switchPane(false)}>Katalog</button><button type="button" className="pos-link" aria-pressed={showOrder} onClick={() => switchPane(true)}>Pesanan ({cart.reduce((n,l)=>n+l.qty,0)})</button></nav>
+      <nav className="pos-tabs" aria-label="Tampilan kasir">
+        <GlassSegmented
+          aria-label="Tampilan kasir"
+          className="w-full"
+          value={showOrder ? 1 : 0}
+          onChange={(idx) => switchPane(idx === 1)}
+          options={['Katalog', `Pesanan (${cart.reduce((n, l) => n + l.qty, 0)})`]}
+        />
+      </nav>
       <div className="pos-panes">
         <section className="pos-catalog" aria-label="Katalog barang">
           <div className="mumtaz-card flex flex-wrap items-center gap-2 p-3 sm:flex-nowrap">
-            <div className="relative min-w-0 flex-1 basis-full sm:basis-auto">
-              <Search
-                size={16}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-                aria-hidden="true"
-              />
-              <input
-                className="mumtaz-input pl-10"
+            <div className="min-w-0 flex-1 basis-full sm:basis-auto">
+              <GlassInput
+                type="search"
                 ref={searchInput}
                 aria-label="Cari atau pindai barang"
                 placeholder="Cari nama, SKU, atau pindai barcode"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch('')}
                 onKeyDown={(e) => {
                   if (!canSell || e.key !== 'Enter' || e.nativeEvent.isComposing) return;
                   const q = search.trim().toLowerCase();
@@ -734,15 +744,15 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
                 <option value="__uncategorized__">Tanpa kategori</option>
               )}
             </select>
-            <button
+            <GlassButton
               type="button"
+              variant="tinted"
+              size="md"
               disabled={!canSell}
               onClick={() => setScanning(true)}
               aria-label="Pindai barcode dengan kamera"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white text-sky-800 hover:bg-sky-50"
-            >
-              <Camera size={18} aria-hidden="true" />
-            </button>
+              icon={<Camera size={18} aria-hidden="true" />}
+            />
           </div>
 
           {visible.length === 0 ? (
@@ -875,36 +885,16 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
 
               <fieldset className="space-y-2">
                 <legend className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-600">Pembayaran</legend>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    aria-pressed={method === 'cash'}
-                    onClick={() => setMethod('cash')}
-                    className={
-                      'flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold ' +
-                      (method === 'cash'
-                        ? 'border-sky-500 bg-sky-50 text-sky-900'
-                        : 'border-sky-200 bg-white text-slate-700 hover:bg-sky-50')
-                    }
-                  >
-                    <Banknote size={16} aria-hidden="true" />
-                    Tunai
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={method === 'qrish'}
-                    onClick={() => setMethod('qrish')}
-                    className={
-                      'flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold ' +
-                      (method === 'qrish'
-                        ? 'border-pink-500 bg-pink-50 text-pink-900'
-                        : 'border-sky-200 bg-white text-slate-700 hover:bg-pink-50')
-                    }
-                  >
-                    <QrCode size={16} aria-hidden="true" />
-                    QRIS
-                  </button>
-                </div>
+                <GlassSegmented
+                  aria-label="Metode pembayaran"
+                  className="w-full"
+                  value={method === 'cash' ? 0 : 1}
+                  onChange={(idx) => setMethod(idx === 0 ? 'cash' : 'qrish')}
+                  options={[
+                    { label: 'Tunai', icon: <Banknote size={15} aria-hidden="true" /> },
+                    { label: 'QRIS', icon: <QrCode size={15} aria-hidden="true" /> },
+                  ]}
+                />
 
                 {method === 'cash' ? (
                   <label className="block text-sm font-semibold text-slate-800">
@@ -930,7 +920,17 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
                   </p>
                 )}
 
-                {method === 'cash' && <button type="button" className="pos-link" disabled={!cart.length || !quote} onClick={() => setCash(String(total))}>Uang pas</button>}
+                {method === 'cash' && (
+                  <GlassButton
+                    type="button"
+                    variant="tinted"
+                    size="sm"
+                    disabled={!cart.length || !quote}
+                    onClick={() => setCash(String(total))}
+                  >
+                    Uang pas
+                  </GlassButton>
+                )}
                 {method === 'cash' && quote && received > 0 && (
                   <p className="flex items-center justify-between text-sm">
                     <span className="text-slate-700">Kembalian</span>
@@ -950,14 +950,17 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
                 </p>
               )}
 
-              <button
+              <GlassButton
                 type="button"
+                variant="filled"
+                tint="#db2777"
+                size="lg"
                 onClick={pay}
                 disabled={(method === 'cash' ? received < total : !qris) || !postingReady || !quote || cart.length === 0 || paying || !canSell || !shift}
-                className="mumtaz-btn-pink w-full py-3 text-base"
+                className="w-full"
               >
                 {paying ? 'Memproses...' : quote ? 'Bayar ' + rupiah(total) : 'Bayar'}
-              </button>
+              </GlassButton>
               {!postingReady && <p role="alert">Akun COA untuk penjualan belum lengkap.</p>}
               {!shift && canSell && (
                 <p className="text-center text-xs font-medium text-slate-600">
@@ -969,18 +972,14 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
       </div>
 
       </fieldset>
-      {paid && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="paid-modal-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPaid(null);
-          }}
-        >
-          <div className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+      <GlassSheet
+        open={!!paid}
+        onClose={() => setPaid(null)}
+        aria-label="Pembayaran berhasil"
+      >
+        {paid && (
+          <div className="mx-auto max-h-[82dvh] w-full max-w-md space-y-4 overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200/70 pb-3">
               <div>
                 <h2 id="paid-modal-title" className="text-lg font-bold text-slate-900">
                   Pembayaran berhasil
@@ -995,33 +994,35 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
                   </p>
                 )}
               </div>
-              <button
+              <GlassButton
                 type="button"
+                variant="glass"
+                size="sm"
+                icon={<X size={17} aria-hidden="true" />}
                 onClick={() => setPaid(null)}
                 aria-label="Tutup struk"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              >
-                <X size={19} aria-hidden="true" />
-              </button>
+              />
             </div>
 
             <Receipt data={paid} />
 
-            <div className="border-t border-slate-100 pt-3">
-              <button
+            <div className="border-t border-slate-200/70 pt-3">
+              <GlassButton
                 type="button"
+                variant="glass"
+                size="md"
                 onClick={() => {
                   setPaid(null);
                   requestAnimationFrame(() => searchInput.current?.focus());
                 }}
-                className="w-full min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                className="w-full"
               >
                 Transaksi baru
-              </button>
+              </GlassButton>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </GlassSheet>
       {scanning && (
         <Scanner
           onClose={() => setScanning(false)}
@@ -1035,19 +1036,23 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
         />
       )}
 
-      {closing && shift && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-sky-200 bg-white p-6">
+      <GlassSheet
+        open={closing && !!shift}
+        onClose={() => setClosing(false)}
+        aria-label="Tutup shift"
+      >
+        {shift && (
+          <div className="mx-auto w-full max-w-md space-y-4">
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-lg font-bold text-slate-900">Tutup shift</h2>
-              <button
+              <GlassButton
                 type="button"
+                variant="glass"
+                size="sm"
+                icon={<X size={17} aria-hidden="true" />}
                 onClick={() => setClosing(false)}
                 aria-label="Batal tutup shift"
-                className="rounded-lg p-1.5 text-slate-600 hover:bg-pink-50"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
+              />
             </div>
             <p className="text-sm text-slate-700">
               Hitung uang fisik di laci, lalu masukkan jumlahnya. Kas seharusnya dihitung dari kas awal
@@ -1065,20 +1070,28 @@ function KasirPage({ params }: { params: { workspaceSlug: string } }) {
             </label>
             {shiftError && <p role="alert" className="text-sm font-medium text-pink-900">{shiftError}</p>}
             <div className="flex justify-end gap-2">
-              <button
+              <GlassButton
                 type="button"
+                variant="clear"
+                size="sm"
                 onClick={() => setClosing(false)}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700"
               >
                 Batal
-              </button>
-              <button type="button" className="mumtaz-btn-pink" onClick={closeShift} disabled={shiftBusy}>
+              </GlassButton>
+              <GlassButton
+                type="button"
+                variant="filled"
+                destructive
+                size="sm"
+                onClick={closeShift}
+                disabled={shiftBusy}
+              >
                 {shiftBusy ? 'Menutup...' : 'Tutup shift'}
-              </button>
+              </GlassButton>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </GlassSheet>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import React from 'react';
 import type { Viewport } from 'next';
 import { Nunito_Sans, Rubik } from 'next/font/google';
+import '@zakisheriff/liquid-glass/styles.css';
 import './globals.css';
 import { startupScript } from '@/lib/theme.mjs';
 import OfflineManager from '@/components/pwa/OfflineManager';

@@ -1,8 +1,9 @@
  'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { LayoutDashboard, Receipt, Boxes, Truck, MessagesSquare, UserRound, LogOut, BarChart3, Menu, X } from 'lucide-react';
+import { GlassButton, GlassNav } from '@zakisheriff/liquid-glass';
 import { useWorkspaceAuth, formatRoleLabel } from '@/components/auth/AuthGate';
 
 const items = [
@@ -25,8 +26,17 @@ const bottomTabs = [
 
 export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
   const current = usePathname();
+  const router = useRouter();
   const base = '/app/' + encodeURIComponent(workspaceSlug);
   const auth = useWorkspaceAuth();
+
+  const activeBottomIndex = Math.max(
+    0,
+    bottomTabs.findIndex(([, route]) => {
+      const href = `${base}/${route}`;
+      return current === href || (route === 'kasir' && current.startsWith(`${base}/kasir`));
+    })
+  );
 
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -62,17 +72,19 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
           <img src="/brand/emblem-aliran-emas.png" alt="" width={40} height={40} className="h-10 w-10 shrink-0 object-contain" />
           <img src="/brand/mumtaz-wordmark.svg" alt="Mumtaz" width={92} height={28} className="h-7 w-auto shrink-0" />
         </Link>
-        <button
-          type="button"
-          ref={toggle}
-          aria-controls="workspace-menu"
-          aria-expanded={open}
-          aria-label={open ? 'Tutup menu' : 'Buka menu'}
-          onClick={() => setOpen(value => !value)}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-800 shadow-sm hover:bg-sky-50 active:bg-sky-100 focus-visible:outline-sky-800 md:hidden"
-        >
-          <ToggleIcon size={20} aria-hidden="true" />
-        </button>
+        <div className="md:hidden">
+          <GlassButton
+            type="button"
+            ref={toggle}
+            variant="glass"
+            size="md"
+            icon={<ToggleIcon size={19} aria-hidden="true" />}
+            aria-controls="workspace-menu"
+            aria-expanded={open}
+            aria-label={open ? 'Tutup menu' : 'Buka menu'}
+            onClick={() => setOpen(value => !value)}
+          />
+        </div>
       </div>
 
       {open && (
@@ -154,44 +166,38 @@ export default function Sidebar({ workspaceSlug }: { workspaceSlug: string }) {
 
         {auth && (
           <div className="mt-auto border-t border-slate-100 pt-3 md:mt-4 md:border-t-0 md:pt-0">
-            <button
+            <GlassButton
               type="button"
+              variant="tinted"
+              destructive
+              size="sm"
+              icon={<LogOut size={15} aria-hidden="true" />}
               onClick={auth.signOut}
-              className="min-h-11 md:min-h-0 w-full md:w-auto inline-flex items-center justify-center md:justify-start gap-2 rounded-xl border border-pink-200 bg-pink-50/70 hover:bg-pink-100 px-3.5 py-2 text-xs font-semibold text-pink-800 transition-colors"
+              className="w-full md:w-auto"
             >
-              <LogOut size={15} aria-hidden="true" />
-              <span>Keluar</span>
-            </button>
+              Keluar
+            </GlassButton>
           </div>
         )}
       </div>
     </aside>
 
-      <nav
-        aria-label="Navigasi cepat mobile"
-        className="mobile-bottom-nav no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
-      >
-        {bottomTabs.map(([label, route, Icon]) => {
-          const href = `${base}/${route}`;
-          const active = current === href || (route === 'kasir' && current.startsWith(`${base}/kasir`));
-          return (
-            <Link
-              key={label}
-              href={href}
-              aria-current={active ? 'page' : undefined}
-              className={
-                'flex min-h-[48px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-semibold transition-colors ' +
-                (active
-                  ? 'border border-pink-200 bg-sky-50 font-bold text-slate-950'
-                  : 'text-slate-600 hover:text-slate-900')
-              }
-            >
-              <Icon size={19} strokeWidth={active ? 2.2 : 1.75} aria-hidden="true" />
-              <span>{label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+      <div className="mobile-bottom-nav no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-1 md:hidden">
+        <GlassNav
+          aria-label="Navigasi cepat mobile"
+          className="pointer-events-auto"
+          activeIndex={activeBottomIndex}
+          onChange={(idx) => {
+            const tab = bottomTabs[idx];
+            if (tab) router.push(`${base}/${tab[1]}`);
+          }}
+          items={bottomTabs.map(([label, , Icon]) => ({
+            label,
+            icon: <Icon size={19} strokeWidth={1.8} aria-hidden="true" />,
+            activeIcon: <Icon size={19} strokeWidth={2.4} aria-hidden="true" />,
+          }))}
+        />
+      </div>
     </>
   );
 }

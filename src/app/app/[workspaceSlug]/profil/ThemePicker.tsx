@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { GlassSegmented } from '@zakisheriff/liquid-glass';
 import { saveTheme } from '@/lib/theme.mjs';
 
 const THEMES = [
@@ -22,37 +23,29 @@ export default function ThemePicker() {
     } catch {}
   }
 
+  const activeIndex = Math.max(0, THEMES.findIndex((t) => t.value === theme));
+
   return (
     <fieldset className="mb-5">
       <legend className="mb-2 text-sm font-bold text-slate-900">Tema perangkat ini</legend>
-      <div className="flex flex-wrap gap-2.5">
-        {THEMES.map((item) => {
-          const active = theme === item.value;
-          return (
-            <label
-              key={item.value}
-              className={
-                'inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition-colors ' +
-                (active
-                  ? 'border-slate-900 bg-white text-slate-950 shadow-sm'
-                  : 'border-slate-200 bg-white/80 text-slate-700 hover:border-slate-400')
-              }
-            >
-              <input
-                type="radio"
-                name="tema"
-                className="sr-only"
-                checked={active}
-                onChange={() => pick(item.value)}
-              />
+      <div className="max-w-md">
+        <GlassSegmented
+          aria-label="Pilih tema perangkat"
+          value={activeIndex}
+          onChange={(idx) => {
+            const item = THEMES[idx];
+            if (item) pick(item.value);
+          }}
+          options={THEMES.map((item) => ({
+            label: item.label,
+            icon: (
               <span className="inline-flex items-center -space-x-1" aria-hidden="true">
-                <span className="h-4 w-4 rounded-full border border-white shadow-sm" style={{ background: item.swatch[0] }} />
-                <span className="h-4 w-4 rounded-full border border-white shadow-sm" style={{ background: item.swatch[1] }} />
+                <span className="h-3 w-3 rounded-full border border-white shadow-sm" style={{ background: item.swatch[0] }} />
+                <span className="h-3 w-3 rounded-full border border-white shadow-sm" style={{ background: item.swatch[1] }} />
               </span>
-              <span>{item.label}</span>
-            </label>
-          );
-        })}
+            ),
+          }))}
+        />
       </div>
     </fieldset>
   );

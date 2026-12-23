@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Boxes, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
+import { AlertCircle, Boxes, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { GlassButton, GlassInput } from '@zakisheriff/liquid-glass';
 import {
   PAGE_SIZE,
   categoriesFor,
@@ -112,27 +113,28 @@ export default function InventoriKatalogPage({ params }: { params: { workspaceSl
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Katalog Barang dan Jasa</h1>
         </div>
         {canEdit && (
-          <button type="button" onClick={() => setEditing({ open: true, item: null })} className="mumtaz-btn-pink">
-            <Plus size={17} aria-hidden="true" />
-            <span>Buat barang/jasa</span>
-          </button>
+          <GlassButton
+            type="button"
+            variant="filled"
+            tint="#db2777"
+            size="md"
+            icon={<Plus size={17} aria-hidden="true" />}
+            onClick={() => setEditing({ open: true, item: null })}
+          >
+            Buat barang/jasa
+          </GlassButton>
         )}
       </header>
 
-      <div className="mumtaz-card flex flex-col gap-3 p-4 sm:flex-row">
-        <div className="relative flex-1">
-          <Search
-            size={16}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-            aria-hidden="true"
-          />
-          <input
+      <div className="mumtaz-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <GlassInput
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onClear={() => setSearch('')}
             placeholder="Cari nama, SKU, atau barcode"
             aria-label="Cari barang"
-            className="mumtaz-input pl-10"
           />
         </div>
         <select
